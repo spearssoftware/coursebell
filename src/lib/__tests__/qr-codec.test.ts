@@ -116,4 +116,46 @@ describe('decodeSchedule', () => {
     expect(result!.days).toHaveLength(0);
     expect(result!.warningMinutes).toBe(2);
   });
+
+  it('round-trips labels containing separators', () => {
+    const days: DaySchedule[] = [
+      {
+        dayOfWeek: 1,
+        periods: [
+          { id: 'p-1', label: 'Math, Room 12; B|C 100%', startTime: '08:00', endTime: '08:50', sortOrder: 0, bellAtStart: true, bellAtEnd: false, bellBeforeEnd: true },
+          { id: 'p-2', label: 'Lunch', startTime: '12:00', endTime: '12:30', sortOrder: 1, bellAtStart: true, bellAtEnd: true, bellBeforeEnd: false },
+        ],
+      },
+    ];
+    const encoded = encodeSchedule(days, 2);
+    expect(encoded.startsWith('2|')).toBe(true);
+
+    const result = decodeSchedule(encoded)!;
+    const [p1, p2] = result.days[0].periods;
+    expect(p1).toMatchObject({ label: 'Math, Room 12; B|C 100%', startTime: '08:00', endTime: '08:50', bellAtStart: true, bellAtEnd: false, bellBeforeEnd: true });
+    expect(p2).toMatchObject({ label: 'Lunch', startTime: '12:00', endTime: '12:30' });
+  });
+
+  it('keeps a literal % that is not one of our escapes', () => {
+    expect(decodeSchedule('2|2|1:100% Effort,08:00,08:50,7')!.days[0].periods[0].label).toBe('100% Effort');
+  });
+
+  it('rejects a code whose fields were shifted by an unescaped comma', () => {
+    // What an older app version produced for the label "Math, Room 12".
+    expect(decodeSchedule('2|2|1:Math, Room 12,08:00,08:50,7')).toBeNull();
+  });
+
+  it.each([
+    ['an out-of-range time', '2|2|1:P,24:20,25:10,7'],
+    ['a non-time', '2|2|1:P,soon,08:50,7'],
+    ['an out-of-range day', '2|2|7:P,08:00,08:50,7'],
+    ['a non-numeric day', '2|2|x:P,08:00,08:50,7'],
+    ['a repeated day', '2|2|1:P,08:00,08:50,7|1:Q,09:00,09:50,7'],
+    ['bad bell flags', '2|2|1:P,08:00,08:50,9'],
+    ['a missing field', '2|2|1:P,08:00,08:50'],
+    ['an empty day', '2|2|1:'],
+    ['a non-numeric warning', '2|2x|1:P,08:00,08:50,7'],
+  ])('rejects %s', (_, code) => {
+    expect(decodeSchedule(code)).toBeNull();
+  });
 });
