@@ -1,5 +1,5 @@
 import * as Notifications from 'expo-notifications';
-import { dateKey, parseTime, toMinutes } from './time-utils';
+import { dateKey, isValidTime, parseTime, toMinutes } from './time-utils';
 import { DEFAULT_BELL_SOUNDS } from '../types';
 import type { BellSound, BellSounds, DaySchedule, Period } from '../types';
 
@@ -40,6 +40,13 @@ export function computeBellTimes(
   const nowMs = now.getTime();
 
   for (const period of periods) {
+    // Bad times (from an old import or corrupt storage) would otherwise roll
+    // over into another hour or day, e.g. "24:20" lands at 12:20 AM tomorrow.
+    if (!isValidTime(period.startTime) || !isValidTime(period.endTime)) {
+      console.warn(`Skipping bells for "${period.label}": invalid time ${period.startTime}-${period.endTime}`);
+      continue;
+    }
+
     if (period.bellAtStart) {
       const { hours, minutes } = parseTime(period.startTime);
       const d = new Date(day);
@@ -87,7 +94,35 @@ export function computeBellTimes(
     }
   }
 
-  return notifications.sort((a, b) => a.triggerDate.getTime() - b.triggerDate.getTime());
+  notifications.sort((a, b) => a.triggerDate.getTime() - b.triggerDate.getTime());
+  return mergeSimultaneousBells(notifications);
+}
+
+// Which sound wins when bells land on the same minute.
+const BELL_PRIORITY: Record<BellType, number> = { start: 0, end: 1, warning: 2 };
+
+// Back-to-back periods put one period's end bell and the next one's start bell
+// on the same minute. Ring once, with both messages, instead of twice.
+function mergeSimultaneousBells(sorted: BellNotification[]): BellNotification[] {
+  const merged: BellNotification[] = [];
+  for (const bell of sorted) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.triggerDate.getTime() === bell.triggerDate.getTime()) {
+      // Ended/warning messages read first, then what's starting.
+      const [first, second] = BELL_PRIORITY[bell.bellType] > BELL_PRIORITY[prev.bellType]
+        ? [bell, prev]
+        : [prev, bell];
+      merged[merged.length - 1] = {
+        label: second.label,
+        body: `${first.body} · ${second.body}`,
+        triggerDate: prev.triggerDate,
+        bellType: BELL_PRIORITY[bell.bellType] < BELL_PRIORITY[prev.bellType] ? bell.bellType : prev.bellType,
+      };
+    } else {
+      merged.push(bell);
+    }
+  }
+  return merged;
 }
 
 export function computeUpcomingBells(

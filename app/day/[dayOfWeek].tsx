@@ -22,6 +22,7 @@ import { parseTime } from '../../src/lib/time-utils';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const LAST_MINUTE = 23 * 60 + 59;
 
 export default function DayEditorScreen() {
   const { dayOfWeek: dayParam } = useLocalSearchParams<{ dayOfWeek: string }>();
@@ -39,8 +40,13 @@ export default function DayEditorScreen() {
     const baseTime = lastPeriod ? lastPeriod.endTime : '08:00';
     const baseMins = parseInt(baseTime.split(':')[0]) * 60 + parseInt(baseTime.split(':')[1]);
     const startMins = lastPeriod ? baseMins + timeBetweenPeriods : baseMins;
+    // Times past 23:59 would roll the bells over into the next morning.
+    if (startMins > LAST_MINUTE - 1) {
+      Alert.alert('No time left', 'There’s no room for another period before midnight.');
+      return;
+    }
     const defaultStart = `${String(Math.floor(startMins / 60)).padStart(2, '0')}:${String(startMins % 60).padStart(2, '0')}`;
-    const endMins = startMins + 50;
+    const endMins = Math.min(startMins + 50, LAST_MINUTE);
     const endTime = `${String(Math.floor(endMins / 60)).padStart(2, '0')}:${String(endMins % 60).padStart(2, '0')}`;
 
     addPeriod(dayOfWeek, {

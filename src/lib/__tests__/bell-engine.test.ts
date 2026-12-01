@@ -99,6 +99,70 @@ describe('computeBellTimes', () => {
   });
 });
 
+describe('computeBellTimes — invalid times', () => {
+  const make = (startTime: string, endTime: string): Period => ({
+    id: 'x', label: 'Bad', startTime, endTime, sortOrder: 0,
+    bellAtStart: true, bellAtEnd: true, bellBeforeEnd: true,
+  });
+
+  beforeEach(() => jest.spyOn(console, 'warn').mockImplementation(() => {}));
+
+  it.each([
+    ['24:20', '25:10'],
+    ['23:30', '24:20'],
+    [' Room 12', '08:00'],
+    ['', ''],
+    ['8:60', '09:00'],
+  ])('skips a period running %s-%s instead of rolling into another time', (start, end) => {
+    const now = new Date(2026, 1, 16, 7, 0, 0);
+    expect(computeBellTimes([make(start, end)], 2, now)).toEqual([]);
+  });
+
+  it('still books the valid periods around a bad one', () => {
+    const now = new Date(2026, 1, 16, 7, 0, 0);
+    const bells = computeBellTimes([make('24:20', '25:10'), periods[0]], 2, now);
+    expect(bells.map((b) => b.body)).toEqual([
+      'Period 1 starting',
+      '2 minutes left in Period 1',
+      'Period 1 ended',
+    ]);
+  });
+});
+
+describe('computeBellTimes — back-to-back periods', () => {
+  const backToBack: Period[] = [
+    { id: 'a', label: 'Period 1', startTime: '08:00', endTime: '08:50', sortOrder: 0, bellAtStart: true, bellAtEnd: true, bellBeforeEnd: false },
+    { id: 'b', label: 'Period 2', startTime: '08:50', endTime: '09:40', sortOrder: 1, bellAtStart: true, bellAtEnd: true, bellBeforeEnd: false },
+  ];
+
+  it('rings once where one period ends and the next starts', () => {
+    const now = new Date(2026, 1, 16, 7, 0, 0);
+    const bells = computeBellTimes(backToBack, 2, now);
+
+    expect(bells.map((b) => b.body)).toEqual([
+      'Period 1 starting',
+      'Period 1 ended · Period 2 starting',
+      'Period 2 ended',
+    ]);
+    // The start sound wins, since that's the bell students act on.
+    expect(bells[1].bellType).toBe('start');
+  });
+
+  it('merges a warning that lands on the next start', () => {
+    const now = new Date(2026, 1, 16, 7, 0, 0);
+    const bells = computeBellTimes(
+      [
+        { ...backToBack[0], bellAtEnd: false, bellBeforeEnd: true, endTime: '08:52' },
+        backToBack[1],
+      ],
+      2,
+      now,
+    );
+    expect(bells[1].body).toBe('2 minutes left in Period 1 · Period 2 starting');
+    expect(bells[1].bellType).toBe('start');
+  });
+});
+
 describe('scheduleBellNotifications', () => {
   it('cancels all existing notifications first', async () => {
     await scheduleBellNotifications({ days: makeDays(periods), warningMinutes: 2 });
