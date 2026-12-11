@@ -1,5 +1,5 @@
 import * as Notifications from 'expo-notifications';
-import { dateKey, isValidTime, parseTime, toMinutes } from './time-utils';
+import { dateKey, endsAfterStart, isValidTime, parseTime, toMinutes } from './time-utils';
 import { DEFAULT_BELL_SOUNDS } from '../types';
 import type { BellSound, BellSounds, DaySchedule, Period } from '../types';
 
@@ -79,7 +79,10 @@ export function computeBellTimes(
       }
     }
 
-    if (period.bellAtEnd) {
+    // An end at or before the start is an AM/PM slip (see endsAfterStart):
+    // keep the start bell rather than book the end one at night. The warning
+    // above is already skipped by its own after-the-start check.
+    if (period.bellAtEnd && endsAfterStart(period.startTime, period.endTime)) {
       const { hours, minutes } = parseTime(period.endTime);
       const d = new Date(day);
       d.setHours(hours, minutes, 0, 0);

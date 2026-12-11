@@ -18,18 +18,20 @@ import { Ionicons } from '@expo/vector-icons';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { useSettingsStore } from '../../src/store/settings-store';
 import { EmptyState } from '../../src/components/EmptyState';
-import { parseTime } from '../../src/lib/time-utils';
+import { endsAfterStart, formatTimeDisplay, parseTime, periodTimeIssue, toMinutes } from '../../src/lib/time-utils';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
+import type { Period } from '../../src/types';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const LAST_MINUTE = 23 * 60 + 59;
+const DEFAULT_PERIOD_MINUTES = 50;
 
 export default function DayEditorScreen() {
   const { dayOfWeek: dayParam } = useLocalSearchParams<{ dayOfWeek: string }>();
   const dayOfWeek = Math.max(0, Math.min(6, parseInt(dayParam ?? '1', 10) || 0));
   const router = useRouter();
   const { days, addPeriod, updatePeriod, deletePeriod, copyDay } = useScheduleStore();
-  const { timeBetweenPeriods } = useSettingsStore();
+  const { timeBetweenPeriods, warningMinutes } = useSettingsStore();
   const [showCopyModal, setShowCopyModal] = useState(false);
 
   const daySchedule = days.find((d) => d.dayOfWeek === dayOfWeek);
@@ -37,16 +39,21 @@ export default function DayEditorScreen() {
 
   const handleAddPeriod = () => {
     const lastPeriod = periods[periods.length - 1];
-    const baseTime = lastPeriod ? lastPeriod.endTime : '08:00';
-    const baseMins = parseInt(baseTime.split(':')[0]) * 60 + parseInt(baseTime.split(':')[1]);
-    const startMins = lastPeriod ? baseMins + timeBetweenPeriods : baseMins;
+    // After a period whose end slipped to AM, assume it ran the default length,
+    // so the new period neither lands at night nor overlaps it.
+    const lastEnd = !lastPeriod
+      ? null
+      : endsAfterStart(lastPeriod.startTime, lastPeriod.endTime)
+        ? toMinutes(lastPeriod.endTime)
+        : toMinutes(lastPeriod.startTime) + DEFAULT_PERIOD_MINUTES;
+    const startMins = lastEnd === null ? 8 * 60 : lastEnd + timeBetweenPeriods;
     // Times past 23:59 would roll the bells over into the next morning.
     if (startMins > LAST_MINUTE - 1) {
       Alert.alert('No time left', 'There’s no room for another period before midnight.');
       return;
     }
     const defaultStart = `${String(Math.floor(startMins / 60)).padStart(2, '0')}:${String(startMins % 60).padStart(2, '0')}`;
-    const endMins = Math.min(startMins + 50, LAST_MINUTE);
+    const endMins = Math.min(startMins + DEFAULT_PERIOD_MINUTES, LAST_MINUTE);
     const endTime = `${String(Math.floor(endMins / 60)).padStart(2, '0')}:${String(endMins % 60).padStart(2, '0')}`;
 
     addPeriod(dayOfWeek, {
@@ -166,6 +173,8 @@ export default function DayEditorScreen() {
               </View>
             </View>
 
+            <PeriodTimeWarning period={period} warningMinutes={warningMinutes} />
+
             <View style={styles.bellSection}>
               <BellToggle
                 label="Bell at start"
@@ -249,6 +258,38 @@ function BellToggle({
         trackColor={{ false: colors.border, true: colors.primaryLight }}
         thumbColor={colors.white}
       />
+    </View>
+  );
+}
+
+function timeWarning(period: Period, warningMinutes: number): string | null {
+  const issue = periodTimeIssue(period, warningMinutes);
+  if (!issue) return null;
+  if (issue.kind === 'nightBell') {
+    return `A bell rings at ${formatTimeDisplay(issue.time)}, in the middle of the night. Double-check AM or PM.`;
+  }
+  const times = `Ends at ${formatTimeDisplay(period.endTime)}, at or before its start at ${formatTimeDisplay(period.startTime)}. Double-check AM or PM.`;
+  const dropped =
+    period.bellAtEnd && period.bellBeforeEnd
+      ? 'end and warning bells'
+      : period.bellAtEnd
+        ? 'end bell'
+        : period.bellBeforeEnd
+          ? 'warning bell'
+          : null;
+  if (!dropped) return times;
+  return period.bellAtStart
+    ? `${times} The start bell still rings, but its ${dropped} won't until this is fixed.`
+    : `${times} Its ${dropped} won't ring until this is fixed.`;
+}
+
+function PeriodTimeWarning({ period, warningMinutes }: { period: Period; warningMinutes: number }) {
+  const warning = timeWarning(period, warningMinutes);
+  if (!warning) return null;
+  return (
+    <View style={styles.timeWarning}>
+      <Ionicons name="warning-outline" size={16} color={colors.danger} />
+      <Text style={styles.timeWarningText}>{warning}</Text>
     </View>
   );
 }
@@ -338,6 +379,20 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginBottom: spacing.xs,
     fontWeight: '500',
+  },
+  timeWarning: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.xs,
+    backgroundColor: colors.dangerLight,
+    borderRadius: borderRadius.sm,
+    padding: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  timeWarningText: {
+    flex: 1,
+    fontSize: fontSize.sm,
+    color: colors.danger,
   },
   timePicker: {
     alignSelf: 'flex-start',

@@ -1,3 +1,5 @@
+import type { Period } from '../types';
+
 /** Parse "HH:MM" into { hours, minutes } */
 export function parseTime(time: string): { hours: number; minutes: number } {
   const [h, m] = time.split(':').map(Number);
@@ -73,4 +75,44 @@ export function dateKey(d: Date): string {
 export function msUntilNextMidnight(now: Date = new Date()): number {
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   return midnight.getTime() - now.getTime();
+}
+
+/**
+ * Whether a period ends after it starts. A school period that doesn't is an
+ * AM/PM slip in the picker (1:50 AM for 1:50 PM), not one that runs past
+ * midnight, so callers drop its end bell rather than book it at night.
+ */
+export function endsAfterStart(startTime: string, endTime: string): boolean {
+  return isTimeBefore(startTime, endTime);
+}
+
+// Before this, a bell is almost always an AM/PM slip in the picker (say
+// 1:20 AM for 1:20 PM), which rings in the middle of the night.
+const EARLIEST_LIKELY_BELL = 5 * 60;
+
+export type PeriodTimeIssue =
+  | { kind: 'endBeforeStart' }
+  | { kind: 'nightBell'; time: string };
+
+/** Valid times that are almost certainly not what the teacher meant. */
+export function periodTimeIssue(
+  period: Pick<Period, 'startTime' | 'endTime' | 'bellAtStart' | 'bellAtEnd' | 'bellBeforeEnd'>,
+  warningMinutes: number,
+): PeriodTimeIssue | null {
+  const { startTime, endTime } = period;
+  if (!isValidTime(startTime) || !isValidTime(endTime)) return null;
+  if (!endsAfterStart(startTime, endTime)) return { kind: 'endBeforeStart' };
+  const startMins = toMinutes(startTime);
+  const endMins = toMinutes(endTime);
+  // Same rule as the engine: a warning only rings after the period starts.
+  const warnMins = endMins - warningMinutes;
+  const ringing = [
+    period.bellAtStart && startMins,
+    period.bellBeforeEnd && warnMins > startMins && warnMins,
+    period.bellAtEnd && endMins,
+  ];
+  const early = ringing.find((m): m is number => m !== false && m < EARLIEST_LIKELY_BELL);
+  if (early === undefined) return null;
+  const time = `${String(Math.floor(early / 60)).padStart(2, '0')}:${String(early % 60).padStart(2, '0')}`;
+  return { kind: 'nightBell', time };
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback } from 'react';
 import { AppState, View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import * as Notifications from 'expo-notifications';
@@ -6,49 +6,29 @@ import { Ionicons } from '@expo/vector-icons';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { useSettingsStore } from '../../src/store/settings-store';
 import { CountdownTimer } from '../../src/components/CountdownTimer';
+import { computeBellTimes } from '../../src/lib/bell-engine';
 import { PeriodRow } from '../../src/components/PeriodRow';
 import { EmptyState } from '../../src/components/EmptyState';
-import { getCurrentTime, isTimeBefore, isTimeAfterOrEqual, formatTimeDisplay } from '../../src/lib/time-utils';
+import { endsAfterStart, getCurrentTime, isTimeBefore, isTimeAfterOrEqual, formatTimeDisplay } from '../../src/lib/time-utils';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
 import type { Period } from '../../src/types';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
+// A period whose end was slipped to AM rings no end bell (see endsAfterStart),
+// so it has no real end: treat it as over once it starts, never active.
+function periodEnd(p: Period): string {
+  return endsAfterStart(p.startTime, p.endTime) ? p.endTime : p.startTime;
+}
+
 function getActivePeriodIndex(periods: Period[], now: string): number {
   return periods.findIndex(
-    (p) => isTimeAfterOrEqual(now, p.startTime) && isTimeBefore(now, p.endTime),
+    (p) => isTimeAfterOrEqual(now, p.startTime) && isTimeBefore(now, periodEnd(p)),
   );
 }
 
-function toHHMM(totalMinutes: number): string {
-  return `${String(Math.floor(totalMinutes / 60)).padStart(2, '0')}:${String(totalMinutes % 60).padStart(2, '0')}`;
-}
-
-function getNextBellTime(
-  periods: Period[],
-  now: string,
-  warningMinutes: number,
-): { period: Period; time: string } | undefined {
-  const candidates: { period: Period; time: string }[] = [];
-
-  for (const p of periods) {
-    if (p.bellAtStart && isTimeBefore(now, p.startTime)) {
-      candidates.push({ period: p, time: p.startTime });
-    }
-    if (p.bellBeforeEnd) {
-      const endMins = parseInt(p.endTime.split(':')[0]) * 60 + parseInt(p.endTime.split(':')[1]);
-      const warnTime = toHHMM(endMins - warningMinutes);
-      if (isTimeBefore(now, warnTime)) {
-        candidates.push({ period: p, time: warnTime });
-      }
-    }
-    if (p.bellAtEnd && isTimeBefore(now, p.endTime)) {
-      candidates.push({ period: p, time: p.endTime });
-    }
-  }
-
-  if (candidates.length === 0) return undefined;
-  return candidates.reduce((a, b) => (a.time < b.time ? a : b));
+function toHHMM(d: Date): string {
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 export default function TodayScreen() {
@@ -90,10 +70,15 @@ export default function TodayScreen() {
   const periods = daySchedule?.periods ?? [];
 
   const activePeriodIndex = getActivePeriodIndex(periods, now);
-  const nextBell = getNextBellTime(periods, now, warningMinutes);
+  // The engine's own bells, so the countdown matches what iOS will ring.
+  // `now` is in the deps so this recomputes each minute.
+  const nextBell = useMemo(() => {
+    const bell = computeBellTimes(periods, warningMinutes, new Date())[0];
+    return bell && { label: bell.label, time: toHHMM(bell.triggerDate) };
+  }, [periods, warningMinutes, now]);
   const allDone =
     periods.length > 0 &&
-    isTimeAfterOrEqual(now, periods[periods.length - 1].endTime);
+    isTimeAfterOrEqual(now, periodEnd(periods[periods.length - 1]));
 
   const dateStr = new Date().toLocaleDateString('en-US', {
     month: 'long',
@@ -151,7 +136,7 @@ export default function TodayScreen() {
           <Text style={styles.countdownLabel}>Next Bell</Text>
           <CountdownTimer targetTime={nextBell.time} />
           <Text style={styles.nextPeriodLabel}>
-            {nextBell.period.label} at {formatTimeDisplay(nextBell.time)}
+            {nextBell.label} at {formatTimeDisplay(nextBell.time)}
           </Text>
         </View>
       ) : allDone ? (
@@ -169,7 +154,7 @@ export default function TodayScreen() {
               key={period.id}
               period={period}
               isActive={index === activePeriodIndex}
-              isPast={isTimeAfterOrEqual(now, period.endTime)}
+              isPast={isTimeAfterOrEqual(now, periodEnd(period))}
             />
           ))}
         </View>

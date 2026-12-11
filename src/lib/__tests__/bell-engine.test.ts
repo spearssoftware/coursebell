@@ -129,6 +129,32 @@ describe('computeBellTimes — invalid times', () => {
   });
 });
 
+describe('computeBellTimes — end before start', () => {
+  const now = new Date(2026, 1, 16, 7, 0, 0); // Monday
+  const slip: Period = {
+    id: 'pm', label: 'Period 5', startTime: '13:00', endTime: '01:50', sortOrder: 0,
+    bellAtStart: true, bellAtEnd: true, bellBeforeEnd: true,
+  };
+
+  it('keeps the start bell but skips end-side bells when the end was set to AM by mistake', () => {
+    const bells = computeBellTimes([slip], 2, now);
+    expect(bells.map((b) => b.body)).toEqual(['Period 5 starting']);
+    expect(bells[0].triggerDate.getHours()).toBe(13);
+  });
+
+  it('keeps the start bell when the end equals the start', () => {
+    const same = { ...slip, label: 'Zero', startTime: '09:00', endTime: '09:00' };
+    expect(computeBellTimes([same], 2, now).map((b) => b.body)).toEqual(['Zero starting']);
+  });
+
+  it('drops the end bell on every day it books', () => {
+    const week = [1, 2, 3, 4, 5].map((dayOfWeek) => ({ dayOfWeek, periods: [slip] }));
+    const bells = computeUpcomingBells(week, 2, now);
+    expect(bells).toHaveLength(5);
+    expect(bells.every((b) => b.triggerDate.getHours() === 13)).toBe(true);
+  });
+});
+
 describe('computeBellTimes — back-to-back periods', () => {
   const backToBack: Period[] = [
     { id: 'a', label: 'Period 1', startTime: '08:00', endTime: '08:50', sortOrder: 0, bellAtStart: true, bellAtEnd: true, bellBeforeEnd: false },

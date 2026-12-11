@@ -7,6 +7,8 @@ import {
   formatTimeDisplay,
   formatCountdown,
   isValidTime,
+  periodTimeIssue,
+  endsAfterStart,
 } from '../time-utils';
 
 describe('parseTime', () => {
@@ -158,5 +160,52 @@ describe('msUntilNextMidnight', () => {
 
   it('waits a full day when called exactly at midnight', () => {
     expect(msUntilNextMidnight(new Date(2026, 1, 17, 0, 0, 0))).toBe(24 * 60 * 60 * 1000);
+  });
+});
+
+describe('endsAfterStart', () => {
+  it('is true for an ordinary period', () => {
+    expect(endsAfterStart('08:00', '08:50')).toBe(true);
+    expect(endsAfterStart('11:30', '12:20')).toBe(true);
+  });
+
+  it('is false when the end is at or before the start', () => {
+    expect(endsAfterStart('13:00', '01:50')).toBe(false);
+    expect(endsAfterStart('09:00', '09:00')).toBe(false);
+    expect(endsAfterStart('23:00', '00:30')).toBe(false);
+  });
+});
+
+describe('periodTimeIssue', () => {
+  const issue = (startTime: string, endTime: string, bellAtStart = true, bellAtEnd = true, bellBeforeEnd = false) =>
+    periodTimeIssue({ startTime, endTime, bellAtStart, bellAtEnd, bellBeforeEnd }, 2);
+
+  it('is null for an ordinary period', () => {
+    expect(issue('08:00', '08:50')).toBeNull();
+    expect(issue('12:00', '12:50')).toBeNull();
+    expect(issue('05:00', '05:50')).toBeNull();
+  });
+
+  it('flags an end at or before the start', () => {
+    expect(issue('13:00', '01:50')).toEqual({ kind: 'endBeforeStart' });
+    expect(issue('09:00', '09:00')).toEqual({ kind: 'endBeforeStart' });
+  });
+
+  it('flags a bell in the middle of the night, including 12 AM for 12 PM', () => {
+    expect(issue('01:00', '01:50')).toEqual({ kind: 'nightBell', time: '01:00' });
+    expect(issue('00:30', '01:20')).toEqual({ kind: 'nightBell', time: '00:30' });
+    expect(issue('04:59', '05:30')).toEqual({ kind: 'nightBell', time: '04:59' });
+  });
+
+  it('ignores early times whose bell is off', () => {
+    expect(issue('04:00', '05:30', false, true)).toBeNull();
+  });
+
+  it('checks the warning bell time too', () => {
+    expect(issue('03:00', '05:01', false, false, true)).toEqual({ kind: 'nightBell', time: '04:59' });
+  });
+
+  it('leaves invalid times to the import and engine checks', () => {
+    expect(issue('24:20', '25:10')).toBeNull();
   });
 });

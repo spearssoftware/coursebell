@@ -63,6 +63,31 @@ describe('TodayScreen', () => {
     expect(screen.getByText('All done for today!')).toBeTruthy();
   });
 
+  it('counts down to the next real bell after a period whose end slipped to AM', () => {
+    jest.setSystemTime(new Date(2026, 1, 16, 14, 10, 0));
+    setStoreForDay(1, [
+      { id: 'pm', label: 'Period 5', startTime: '13:00', endTime: '01:50', sortOrder: 0, bellAtStart: true, bellAtEnd: true, bellBeforeEnd: false },
+      { id: 'p6', label: 'Period 6', startTime: '14:00', endTime: '14:50', sortOrder: 1, bellAtStart: true, bellAtEnd: true, bellBeforeEnd: false },
+    ]);
+
+    render(<TodayScreen />);
+
+    expect(screen.getByText(/Period 6 at 2:50 PM/)).toBeTruthy();
+    expect(screen.queryByText('All done for today!')).toBeNull();
+  });
+
+  it('counts a period whose end slipped to AM as over once it starts, since no later bell rings', () => {
+    jest.setSystemTime(new Date(2026, 1, 16, 13, 30, 0));
+    setStoreForDay(1, [
+      { id: 'pm', label: 'Period 5', startTime: '13:00', endTime: '01:50', sortOrder: 0, bellAtStart: true, bellAtEnd: true, bellBeforeEnd: true },
+    ]);
+
+    render(<TodayScreen />);
+
+    expect(screen.getByText('All done for today!')).toBeTruthy();
+    expect(screen.queryByText('Next Bell')).toBeNull();
+  });
+
   it('shows next bell countdown when future periods exist', () => {
     jest.setSystemTime(new Date(2026, 1, 16, 7, 30, 0));
     setStoreForDay(1, mondayPeriods);
