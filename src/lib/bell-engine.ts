@@ -47,13 +47,6 @@ export function computeBellTimes(
       continue;
     }
 
-    // An end at or before the start is an AM/PM slip (see endsAfterStart);
-    // keep the start bell and drop the end-side ones. The day editor flags it.
-    const endOk = endsAfterStart(period.startTime, period.endTime);
-    if (!endOk && (period.bellAtEnd || period.bellBeforeEnd)) {
-      console.warn(`Skipping end bells for "${period.label}": ends ${period.endTime}, at or before its start ${period.startTime}`);
-    }
-
     if (period.bellAtStart) {
       const { hours, minutes } = parseTime(period.startTime);
       const d = new Date(day);
@@ -68,7 +61,7 @@ export function computeBellTimes(
       }
     }
 
-    if (period.bellBeforeEnd && endOk) {
+    if (period.bellBeforeEnd) {
       const startMins = toMinutes(period.startTime);
       const endMins = toMinutes(period.endTime);
       const warnMins = endMins - warningMinutes;
@@ -86,7 +79,10 @@ export function computeBellTimes(
       }
     }
 
-    if (period.bellAtEnd && endOk) {
+    // An end at or before the start is an AM/PM slip (see endsAfterStart):
+    // keep the start bell rather than book the end one at night. The warning
+    // above is already skipped by its own after-the-start check.
+    if (period.bellAtEnd && endsAfterStart(period.startTime, period.endTime)) {
       const { hours, minutes } = parseTime(period.endTime);
       const d = new Date(day);
       d.setHours(hours, minutes, 0, 0);

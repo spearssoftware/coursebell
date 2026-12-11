@@ -130,44 +130,24 @@ describe('computeBellTimes — invalid times', () => {
 });
 
 describe('computeBellTimes — end before start', () => {
-  beforeEach(() => jest.spyOn(console, 'warn').mockImplementation(() => {}));
+  const now = new Date(2026, 1, 16, 7, 0, 0); // Monday
+  const slip: Period = {
+    id: 'pm', label: 'Period 5', startTime: '13:00', endTime: '01:50', sortOrder: 0,
+    bellAtStart: true, bellAtEnd: true, bellBeforeEnd: true,
+  };
 
   it('keeps the start bell but skips end-side bells when the end was set to AM by mistake', () => {
-    const now = new Date(2026, 1, 16, 7, 0, 0);
-    const slip: Period = {
-      id: 'pm', label: 'Period 5', startTime: '13:00', endTime: '01:50', sortOrder: 0,
-      bellAtStart: true, bellAtEnd: true, bellBeforeEnd: true,
-    };
     const bells = computeBellTimes([slip], 2, now);
     expect(bells.map((b) => b.body)).toEqual(['Period 5 starting']);
     expect(bells[0].triggerDate.getHours()).toBe(13);
   });
 
-  it('skips end-side bells but keeps the start bell when the end equals the start', () => {
-    const now = new Date(2026, 1, 16, 7, 0, 0);
-    const same: Period = {
-      id: 's', label: 'Zero', startTime: '09:00', endTime: '09:00', sortOrder: 0,
-      bellAtStart: true, bellAtEnd: true, bellBeforeEnd: true,
-    };
+  it('keeps the start bell when the end equals the start', () => {
+    const same = { ...slip, label: 'Zero', startTime: '09:00', endTime: '09:00' };
     expect(computeBellTimes([same], 2, now).map((b) => b.body)).toEqual(['Zero starting']);
   });
 
-  it('logs the skipped period', () => {
-    const now = new Date(2026, 1, 16, 7, 0, 0);
-    const slip: Period = {
-      id: 'pm', label: 'Period 5', startTime: '13:00', endTime: '01:50', sortOrder: 0,
-      bellAtStart: true, bellAtEnd: true, bellBeforeEnd: false,
-    };
-    computeBellTimes([slip], 2, now);
-    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('Period 5'));
-  });
-
   it('drops the end bell on every day it books', () => {
-    const now = new Date(2026, 1, 16, 7, 0, 0); // Monday
-    const slip: Period = {
-      id: 'pm', label: 'Period 5', startTime: '13:00', endTime: '01:50', sortOrder: 0,
-      bellAtStart: true, bellAtEnd: true, bellBeforeEnd: false,
-    };
     const week = [1, 2, 3, 4, 5].map((dayOfWeek) => ({ dayOfWeek, periods: [slip] }));
     const bells = computeUpcomingBells(week, 2, now);
     expect(bells).toHaveLength(5);

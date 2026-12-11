@@ -18,7 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { useSettingsStore } from '../../src/store/settings-store';
 import { EmptyState } from '../../src/components/EmptyState';
-import { endsAfterStart, parseTime, periodTimeWarning, toMinutes } from '../../src/lib/time-utils';
+import { formatTimeDisplay, parseTime, periodTimeIssue, toMinutes } from '../../src/lib/time-utils';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
 import type { Period } from '../../src/types';
 
@@ -38,15 +38,11 @@ export default function DayEditorScreen() {
 
   const handleAddPeriod = () => {
     const lastPeriod = periods[periods.length - 1];
-    // After a period whose end was slipped to AM, follow its start instead,
-    // or the new period lands in the middle of the night.
-    const baseTime = !lastPeriod
-      ? '08:00'
-      : endsAfterStart(lastPeriod.startTime, lastPeriod.endTime)
-        ? lastPeriod.endTime
-        : lastPeriod.startTime;
-    const baseMins = toMinutes(baseTime);
-    const startMins = lastPeriod ? baseMins + timeBetweenPeriods : baseMins;
+    // Follow the later of the last period's start and end, so an end slipped
+    // to AM doesn't put the new period in the middle of the night.
+    const startMins = lastPeriod
+      ? Math.max(toMinutes(lastPeriod.startTime), toMinutes(lastPeriod.endTime)) + timeBetweenPeriods
+      : 8 * 60;
     // Times past 23:59 would roll the bells over into the next morning.
     if (startMins > LAST_MINUTE - 1) {
       Alert.alert('No time left', 'There’s no room for another period before midnight.');
@@ -262,8 +258,21 @@ function BellToggle({
   );
 }
 
+function timeWarning(period: Period): string | null {
+  const issue = periodTimeIssue(period);
+  if (!issue) return null;
+  if (issue.kind === 'nightBell') {
+    return `A bell rings at ${formatTimeDisplay(issue.time)}, in the middle of the night. Double-check AM or PM.`;
+  }
+  const times = `Ends at ${formatTimeDisplay(period.endTime)}, at or before its start at ${formatTimeDisplay(period.startTime)}. Double-check AM or PM.`;
+  if (!period.bellAtEnd) return times;
+  return period.bellAtStart
+    ? `${times} The start bell still rings, but the end bell won't until this is fixed.`
+    : `${times} Its end bell won't ring until this is fixed.`;
+}
+
 function PeriodTimeWarning({ period }: { period: Period }) {
-  const warning = periodTimeWarning(period);
+  const warning = timeWarning(period);
   if (!warning) return null;
   return (
     <View style={styles.timeWarning}>
