@@ -50,11 +50,8 @@ fs.writeFileSync('app.json', JSON.stringify(app, null, 2) + '\n');
 
 git add package.json app.json
 git commit -m "release: v${NEW_VERSION}"
-git tag "app-v${NEW_VERSION}"
 
 echo ""
-echo "Created commit and tag app-v${NEW_VERSION}"
-echo "Run 'git push && git push origin app-v${NEW_VERSION}' to trigger the TestFlight build"
-echo ""
-echo "To create the GitHub Release after pushing:"
-echo "  gh release create app-v${NEW_VERSION} --title \"CourseBell v${NEW_VERSION}\" --generate-notes"
+echo "Created commit release: v${NEW_VERSION}"
+echo "Merge it to main through a pull request; the Release workflow then uploads"
+echo "the build to TestFlight, tags app-v${NEW_VERSION}, and creates the GitHub Release."
