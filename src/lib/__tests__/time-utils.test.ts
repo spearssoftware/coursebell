@@ -7,6 +7,7 @@ import {
   formatTimeDisplay,
   formatCountdown,
   isValidTime,
+  periodTimeWarning,
 } from '../time-utils';
 
 describe('parseTime', () => {
@@ -158,5 +159,30 @@ describe('msUntilNextMidnight', () => {
 
   it('waits a full day when called exactly at midnight', () => {
     expect(msUntilNextMidnight(new Date(2026, 1, 17, 0, 0, 0))).toBe(24 * 60 * 60 * 1000);
+  });
+});
+
+describe('periodTimeWarning', () => {
+  it('is null for an ordinary period', () => {
+    expect(periodTimeWarning('08:00', '08:50')).toBeNull();
+    expect(periodTimeWarning('12:30', '13:20')).toBeNull();
+  });
+
+  it('flags an end at or before the start', () => {
+    expect(periodTimeWarning('13:00', '01:50')).toMatch(/Ends at 1:50 AM, before it starts/);
+    expect(periodTimeWarning('09:00', '09:00')).toMatch(/before it starts/);
+  });
+
+  it('flags a bell in the middle of the night', () => {
+    expect(periodTimeWarning('01:00', '01:50')).toMatch(/rings at 1:00 AM/);
+    expect(periodTimeWarning('04:59', '05:30')).toMatch(/rings at 4:59 AM/);
+  });
+
+  it('does not flag an early but plausible start', () => {
+    expect(periodTimeWarning('05:00', '05:50')).toBeNull();
+  });
+
+  it('leaves invalid times to the import and engine checks', () => {
+    expect(periodTimeWarning('24:20', '25:10')).toBeNull();
   });
 });

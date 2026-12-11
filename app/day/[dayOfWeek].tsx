@@ -18,7 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { useSettingsStore } from '../../src/store/settings-store';
 import { EmptyState } from '../../src/components/EmptyState';
-import { parseTime } from '../../src/lib/time-utils';
+import { parseTime, periodTimeWarning } from '../../src/lib/time-utils';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -166,6 +166,8 @@ export default function DayEditorScreen() {
               </View>
             </View>
 
+            <PeriodTimeWarning startTime={period.startTime} endTime={period.endTime} />
+
             <View style={styles.bellSection}>
               <BellToggle
                 label="Bell at start"
@@ -249,6 +251,17 @@ function BellToggle({
         trackColor={{ false: colors.border, true: colors.primaryLight }}
         thumbColor={colors.white}
       />
+    </View>
+  );
+}
+
+function PeriodTimeWarning({ startTime, endTime }: { startTime: string; endTime: string }) {
+  const warning = periodTimeWarning(startTime, endTime);
+  if (!warning) return null;
+  return (
+    <View style={styles.timeWarning}>
+      <Ionicons name="warning-outline" size={16} color={colors.danger} />
+      <Text style={styles.timeWarningText}>{warning}</Text>
     </View>
   );
 }
@@ -338,6 +351,20 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginBottom: spacing.xs,
     fontWeight: '500',
+  },
+  timeWarning: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.xs,
+    backgroundColor: colors.dangerLight,
+    borderRadius: borderRadius.sm,
+    padding: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  timeWarningText: {
+    flex: 1,
+    fontSize: fontSize.sm,
+    color: colors.danger,
   },
   timePicker: {
     alignSelf: 'flex-start',

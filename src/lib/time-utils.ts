@@ -74,3 +74,25 @@ export function msUntilNextMidnight(now: Date = new Date()): number {
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   return midnight.getTime() - now.getTime();
 }
+
+// Before this, a bell is almost always an AM/PM slip in the time picker
+// (say 1:20 AM for 1:20 PM), which rings in the middle of the night.
+const EARLIEST_LIKELY_BELL = 5 * 60;
+
+/**
+ * Times that are valid but almost certainly not what the teacher meant,
+ * worded for the period editor. Null when the period looks fine.
+ */
+export function periodTimeWarning(startTime: string, endTime: string): string | null {
+  if (!isValidTime(startTime) || !isValidTime(endTime)) return null;
+  const start = toMinutes(startTime);
+  const end = toMinutes(endTime);
+  if (end <= start) {
+    return `Ends at ${formatTimeDisplay(endTime)}, before it starts. Check AM/PM. Its end and warning bells won't ring until this is fixed.`;
+  }
+  const early = [startTime, endTime].find((t) => toMinutes(t) < EARLIEST_LIKELY_BELL);
+  if (early) {
+    return `A bell rings at ${formatTimeDisplay(early)}, in the middle of the night. Check AM/PM.`;
+  }
+  return null;
+}

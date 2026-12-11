@@ -129,6 +129,30 @@ describe('computeBellTimes — invalid times', () => {
   });
 });
 
+describe('computeBellTimes — end before start', () => {
+  beforeEach(() => jest.spyOn(console, 'warn').mockImplementation(() => {}));
+
+  it('keeps the start bell but skips end-side bells when the end was set to AM by mistake', () => {
+    const now = new Date(2026, 1, 16, 7, 0, 0);
+    const slip: Period = {
+      id: 'pm', label: 'Period 5', startTime: '13:00', endTime: '01:50', sortOrder: 0,
+      bellAtStart: true, bellAtEnd: true, bellBeforeEnd: true,
+    };
+    const bells = computeBellTimes([slip], 2, now);
+    expect(bells.map((b) => b.body)).toEqual(['Period 5 starting']);
+    expect(bells[0].triggerDate.getHours()).toBe(13);
+  });
+
+  it('skips end-side bells when the end equals the start', () => {
+    const now = new Date(2026, 1, 16, 7, 0, 0);
+    const same: Period = {
+      id: 's', label: 'Zero', startTime: '09:00', endTime: '09:00', sortOrder: 0,
+      bellAtStart: false, bellAtEnd: true, bellBeforeEnd: true,
+    };
+    expect(computeBellTimes([same], 2, now)).toEqual([]);
+  });
+});
+
 describe('computeBellTimes — back-to-back periods', () => {
   const backToBack: Period[] = [
     { id: 'a', label: 'Period 1', startTime: '08:00', endTime: '08:50', sortOrder: 0, bellAtStart: true, bellAtEnd: true, bellBeforeEnd: false },
