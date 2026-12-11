@@ -19,8 +19,8 @@ on:
     tags:
       - 'app-v*'
 
-# Shipping runs go one at a time, so a queued run sees the tag or release the
-# run before it created and skips instead of uploading the same build twice.
+# Shipping runs go one at a time, so a queued run sees the tag the run before
+# it created and skips instead of uploading the same build twice.
 # GitHub keeps only the newest pending run in a group, so validate runs get
 # their own group and cannot displace a pending release.
 concurrency:
@@ -43,7 +43,6 @@ jobs:
       ship: ${{ steps.plan.outputs.ship }}
       publish: ${{ steps.plan.outputs.publish }}
       tag: ${{ steps.plan.outputs.tag }}
-      version: ${{ steps.plan.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -54,7 +53,6 @@ jobs:
       - name: Decide what to ship
         id: plan
         env:
-          GH_TOKEN: ${{ github.token }}
           VALIDATE_ONLY: ${{ inputs.validate_only }}
         run: |
           version=$(node -p "require('./app.json').expo.version")
@@ -69,77 +67,47 @@ jobs:
             exit 1
           fi
           tag="app-v$version"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          ship=true
+          publish=false
 
           if [ "$VALIDATE_ONLY" = "true" ]; then
-            echo "ship=true" >> "$GITHUB_OUTPUT"
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            :
+          elif [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_TYPE" = "tag" ]; then
             if [ "$GITHUB_REF_NAME" != "$tag" ]; then
               echo "::error::Tag $GITHUB_REF_NAME does not match app.json version $version."
               exit 1
             fi
-            # A release by this workflow means the merge to main already shipped it.
-            author=""
-            if ! author=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq .author.login 2> gh-error.txt); then
-              if ! grep -q "HTTP 404" gh-error.txt; then
-                echo "::error::Could not check for an existing release of $tag: $(cat gh-error.txt)"
-                exit 1
-              fi
-              author=""
-            fi
-            if [ "$author" = "github-actions[bot]" ]; then
-              echo "::notice::$tag was already shipped from main; skipping."
-              echo "ship=false" >> "$GITHUB_OUTPUT"
-            else
-              echo "ship=true" >> "$GITHUB_OUTPUT"
-            fi
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+          elif [ "$GITHUB_REF" != "refs/heads/main" ]; then
             echo "::error::Ship from main, or dispatch with validate_only to test another branch."
             exit 1
-          fi
-          # --exit-code returns 2 when the tag is missing; anything else is a failure.
-          rc=0
-          git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null || rc=$?
-          if [ "$rc" -eq 0 ]; then
-            echo "::notice::$tag already exists; nothing new to ship."
-            echo "ship=false" >> "$GITHUB_OUTPUT"
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          elif [ "$rc" -eq 2 ]; then
-            echo "ship=true" >> "$GITHUB_OUTPUT"
-            echo "publish=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::Could not check whether $tag exists (git ls-remote exit $rc)."
-            exit 1
+            # --exit-code returns 2 when the tag is missing; anything else is a failure.
+            rc=0
+            git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null || rc=$?
+            if [ "$rc" -eq 0 ]; then
+              echo "::notice::$tag already exists; nothing new to ship."
+              ship=false
+            elif [ "$rc" -eq 2 ]; then
+              publish=true
+            else
+              echo "::error::Could not check whether $tag exists (git ls-remote exit $rc)."
+              exit 1
+            fi
           fi
 
-  # Merging is not gated on CI, so the release runs the same checks itself.
+          {
+            echo "tag=$tag"
+            echo "ship=$ship"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+
+  # Merging is not gated on CI, so the release runs the CI checks itself.
   verify:
     needs: plan
     if: needs.plan.outputs.ship == 'true'
-    runs-on: ubuntu-latest
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-      - name: Install dependencies
-        run: npm ci
-      - name: Type check
-        run: npx tsc --noEmit
-      - name: Test
-        run: npm test
+    uses: ./.github/workflows/ci.yml
 
   build-and-upload:
     needs: [plan, verify]
@@ -257,24 +225,27 @@ jobs:
   # Runs only after a successful upload, so a failed build leaves no tag and
   # a rerun (or another dispatch) can ship the same version.
   publish:
-    needs: [plan, verify, build-and-upload]
+    needs: [plan, build-and-upload]
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      # A tag someone pushed by hand on this same commit is reused; one on
+      # any other commit makes the ref creation fail, so the release never
+      # lands on a commit other than the one uploaded.
       - name: Tag and create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
-          VERSION: ${{ needs.plan.outputs.version }}
-        # Creating the ref first fails if someone tagged meanwhile, so the
-        # release never lands on a commit other than the one uploaded.
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/git/refs" \
-            -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2> /dev/null || true)
+          if [ "$existing" != "$GITHUB_SHA" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
+          fi
           gh release create "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
-            --title "CourseBell v$VERSION" \
+            --title "CourseBell ${TAG#app-}" \
             --generate-notes
