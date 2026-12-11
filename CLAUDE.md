@@ -48,18 +48,24 @@ upload. The version in `app.json`, its `buildNumber`, and `package.json` must
 match or the run fails. A push to `main` that changes `app.json` or the workflow
 runs the release, which skips when `app-vX.Y.Z` already exists.
 
-If a run fails before the upload, or shows as cancelled, dispatch it on `main`
-(it skips if the version is already tagged):
+If a run fails before the upload, or shows as cancelled, dispatch it on `main`.
+It builds whatever `main` points to now and skips if the version is already
+tagged:
 
 ```bash
 gh workflow run release.yml --ref main
 ```
 
-If the upload succeeded but tagging failed, re-run that run's failed jobs
-instead; App Store Connect rejects the same build number twice.
+If the build reached TestFlight but the run failed afterwards, do not dispatch;
+App Store Connect rejects the same build number twice. Re-run the failed jobs
+when only the publish job failed; otherwise tag the merge commit by hand:
 
-Pushing an `app-vX.Y.Z` tag yourself still builds and uploads, but creates no
-GitHub Release.
+```bash
+gh release create app-vX.Y.Z --target <merge commit> --title "CourseBell vX.Y.Z" --generate-notes
+```
+
+Pushing an `app-vX.Y.Z` tag yourself still ships that commit and creates the
+GitHub Release, and skips if the version already has a release.
 
 To exercise the pipeline without shipping a build, dispatch the workflow with
 `validate_only` — it runs the same steps but asks App Store Connect to validate
