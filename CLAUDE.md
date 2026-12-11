@@ -23,16 +23,19 @@ npm run start         # start Expo dev server
 
 ## Releases
 
-`main` is protected, so the version bump has to land through a pull request. The
-release script creates the commit and tag locally; move the commit to a branch,
-merge it, then tag the merge commit:
+Merging a version bump to `main` ships it. `main` is protected, so the bump lands
+through a pull request; when it merges, `.github/workflows/release.yml` builds on
+a macOS runner (`expo prebuild` + `xcodebuild` with automatic signing via the App
+Store Connect API key), uploads to TestFlight with `altool`, then tags the merge
+commit `app-vX.Y.Z` and creates the GitHub Release with generated notes. Iterate
+locally with `npm run ios`; the TestFlight build always comes from the cloud.
 
 ```bash
-npm run release -- patch   # or major / minor — commits and tags locally
+npm run release -- patch   # or major / minor — bumps package.json and app.json and commits
 ```
 
 ```bash
-git branch release/vX.Y.Z && git tag -d app-vX.Y.Z && git branch -f main origin/main
+git branch release/vX.Y.Z && git branch -f main origin/main
 ```
 
 ```bash
@@ -43,23 +46,25 @@ git checkout release/vX.Y.Z && git push -u origin release/vX.Y.Z
 gh pr create --title "release: vX.Y.Z" --body "Version bump." && gh pr merge --squash --delete-branch
 ```
 
-```bash
-git tag app-vX.Y.Z && git push origin app-vX.Y.Z
-```
+Do not push the tag yourself after merging; the workflow creates it. A push to
+`main` that changes `app.json` (or the workflow) runs the release, which skips
+when `app-vX.Y.Z` already exists. The three version fields must match or the
+run fails. Runs are serialized, and tags the workflow creates do not trigger a
+second run.
+
+To ship the current `main` version by hand (for example after a failed run),
+dispatch the workflow; it skips if the version is already tagged:
 
 ```bash
-gh release create app-vX.Y.Z --title "CourseBell vX.Y.Z" --generate-notes
+gh workflow run release.yml --ref main
 ```
 
-The script bumps versions in `package.json` and `app.json`. Pushing the tag
-triggers `.github/workflows/release.yml`, which builds on a macOS runner
-(`expo prebuild` + `xcodebuild` with automatic signing via the App Store Connect
-API key) and uploads to TestFlight with `altool`. `gh release create` adds a
-GitHub Release with notes generated from commits since the last tag.
+Pushing an `app-vX.Y.Z` tag yourself still builds and uploads, as before, but
+creates no GitHub Release; it skips if the workflow already shipped that version.
 
 To exercise the pipeline without shipping a build, dispatch the workflow with
-`validate_only` — it runs the same steps but asks App Store Connect to validate
-the binary instead of accepting it:
+`validate_only` — it runs the same steps on any branch but asks App Store Connect
+to validate the binary instead of accepting it, and creates no tag:
 
 ```bash
 gh workflow run release.yml --ref main -f validate_only=true
