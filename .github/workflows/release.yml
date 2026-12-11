@@ -8,8 +8,24 @@ on:
         type: boolean
         default: false
   push:
+    # A version bump merged to main ships. The workflow file is listed so a
+    # change to it runs the plan, which skips unless the version is untagged.
+    # GitHub ignores path filters on tag pushes.
+    branches:
+      - main
+    paths:
+      - app.json
+      - .github/workflows/release.yml
     tags:
       - 'app-v*'
+
+# One release at a time, so a queued run sees the tag or release the run
+# before it created and skips instead of uploading the same build twice.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions: {}
 
 env:
   # Spears Software LLC — the team that owns app.coursebell in App Store
@@ -17,9 +33,88 @@ env:
   APPLE_TEAM_ID: 8699D47AJD
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      ship: ${{ steps.plan.outputs.ship }}
+      publish: ${{ steps.plan.outputs.publish }}
+      tag: ${{ steps.plan.outputs.tag }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ship: build and upload (or validate). publish: tag the commit and
+      # create the GitHub Release afterwards. The tag is created by this
+      # workflow's token, so it does not start a tag-push run of its own.
+      - name: Decide what to ship
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VALIDATE_ONLY: ${{ inputs.validate_only }}
+        run: |
+          version=$(node -p "require('./app.json').expo.version")
+          build=$(node -p "require('./app.json').expo.ios.buildNumber")
+          pkg=$(node -p "require('./package.json').version")
+          if [ "$version" != "$build" ] || [ "$version" != "$pkg" ]; then
+            echo "::error::Versions disagree (app.json version $version, buildNumber $build, package.json $pkg). Bump them together with npm run release."
+            exit 1
+          fi
+          tag="app-v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+          if [ "$VALIDATE_ONLY" = "true" ]; then
+            echo "ship=true" >> "$GITHUB_OUTPUT"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            if [ "$GITHUB_REF_NAME" != "$tag" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match app.json version $version."
+              exit 1
+            fi
+            # A release by this workflow means the merge to main already shipped it.
+            author=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq .author.login 2>/dev/null || true)
+            if [ "$author" = "github-actions[bot]" ]; then
+              echo "::notice::$tag was already shipped from main; skipping."
+              echo "ship=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "ship=true" >> "$GITHUB_OUTPUT"
+            fi
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Ship from main, or dispatch with validate_only to test another branch."
+            exit 1
+          fi
+          # --exit-code returns 2 when the tag is missing; anything else is a failure.
+          rc=0
+          git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null || rc=$?
+          if [ "$rc" -eq 0 ]; then
+            echo "::notice::$tag already exists; nothing new to ship."
+            echo "ship=false" >> "$GITHUB_OUTPUT"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          elif [ "$rc" -eq 2 ]; then
+            echo "ship=true" >> "$GITHUB_OUTPUT"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Could not check whether $tag exists (git ls-remote exit $rc)."
+            exit 1
+          fi
+
   build-and-upload:
+    needs: plan
+    if: needs.plan.outputs.ship == 'true'
     runs-on: macos-26
     timeout-minutes: 60
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout
@@ -125,3 +220,24 @@ jobs:
             --file "$RUNNER_TEMP/export/CourseBell.ipa" \
             --apiKey ${{ secrets.APP_STORE_CONNECT_KEY_ID }} \
             --apiIssuer ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+
+  # Runs only after a successful upload, so a failed build leaves no tag and
+  # a rerun (or another dispatch) can ship the same version.
+  publish:
+    needs: [plan, build-and-upload]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Tag and create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "CourseBell v$VERSION" \
+            --generate-notes
