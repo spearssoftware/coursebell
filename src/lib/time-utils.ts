@@ -96,13 +96,23 @@ export type PeriodTimeIssue =
 
 /** Valid times that are almost certainly not what the teacher meant. */
 export function periodTimeIssue(
-  period: Pick<Period, 'startTime' | 'endTime' | 'bellAtStart' | 'bellAtEnd'>,
+  period: Pick<Period, 'startTime' | 'endTime' | 'bellAtStart' | 'bellAtEnd' | 'bellBeforeEnd'>,
+  warningMinutes: number,
 ): PeriodTimeIssue | null {
   const { startTime, endTime } = period;
   if (!isValidTime(startTime) || !isValidTime(endTime)) return null;
   if (!endsAfterStart(startTime, endTime)) return { kind: 'endBeforeStart' };
-  const early = [period.bellAtStart && startTime, period.bellAtEnd && endTime].find(
-    (t) => t && toMinutes(t) < EARLIEST_LIKELY_BELL,
-  );
-  return early ? { kind: 'nightBell', time: early } : null;
+  const startMins = toMinutes(startTime);
+  const endMins = toMinutes(endTime);
+  // Same rule as the engine: a warning only rings after the period starts.
+  const warnMins = endMins - warningMinutes;
+  const ringing = [
+    period.bellAtStart && startMins,
+    period.bellBeforeEnd && warnMins > startMins && warnMins,
+    period.bellAtEnd && endMins,
+  ];
+  const early = ringing.find((m): m is number => m !== false && m < EARLIEST_LIKELY_BELL);
+  if (early === undefined) return null;
+  const time = `${String(Math.floor(early / 60)).padStart(2, '0')}:${String(early % 60).padStart(2, '0')}`;
+  return { kind: 'nightBell', time };
 }

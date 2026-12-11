@@ -16,22 +16,15 @@ import type { Period } from '../../src/types';
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 // A period whose end was slipped to AM rings no end bell (see endsAfterStart),
-// so treat it as running from its start to the end of the day.
-const END_OF_DAY = '23:59';
-
+// so it has no real end: treat it as over once it starts, never active.
 function periodEnd(p: Period): string {
-  return endsAfterStart(p.startTime, p.endTime) ? p.endTime : END_OF_DAY;
+  return endsAfterStart(p.startTime, p.endTime) ? p.endTime : p.startTime;
 }
 
-// The latest-started running period, so one stretched to the end of the day
-// by periodEnd doesn't shadow the periods after it.
 function getActivePeriodIndex(periods: Period[], now: string): number {
-  let active = -1;
-  periods.forEach((p, i) => {
-    const running = isTimeAfterOrEqual(now, p.startTime) && isTimeBefore(now, periodEnd(p));
-    if (running && (active < 0 || isTimeBefore(periods[active].startTime, p.startTime))) active = i;
-  });
-  return active;
+  return periods.findIndex(
+    (p) => isTimeAfterOrEqual(now, p.startTime) && isTimeBefore(now, periodEnd(p)),
+  );
 }
 
 function toHHMM(d: Date): string {

@@ -177,8 +177,8 @@ describe('endsAfterStart', () => {
 });
 
 describe('periodTimeIssue', () => {
-  const issue = (startTime: string, endTime: string, bellAtStart = true, bellAtEnd = true) =>
-    periodTimeIssue({ startTime, endTime, bellAtStart, bellAtEnd });
+  const issue = (startTime: string, endTime: string, bellAtStart = true, bellAtEnd = true, bellBeforeEnd = false) =>
+    periodTimeIssue({ startTime, endTime, bellAtStart, bellAtEnd, bellBeforeEnd }, 2);
 
   it('is null for an ordinary period', () => {
     expect(issue('08:00', '08:50')).toBeNull();
@@ -199,6 +199,10 @@ describe('periodTimeIssue', () => {
 
   it('ignores early times whose bell is off', () => {
     expect(issue('04:00', '05:30', false, true)).toBeNull();
+  });
+
+  it('checks the warning bell time too', () => {
+    expect(issue('03:00', '05:01', false, false, true)).toEqual({ kind: 'nightBell', time: '04:59' });
   });
 
   it('leaves invalid times to the import and engine checks', () => {
