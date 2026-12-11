@@ -19,10 +19,12 @@ on:
     tags:
       - 'app-v*'
 
-# One release at a time, so a queued run sees the tag or release the run
-# before it created and skips instead of uploading the same build twice.
+# Shipping runs go one at a time, so a queued run sees the tag or release the
+# run before it created and skips instead of uploading the same build twice.
+# GitHub keeps only the newest pending run in a group, so validate runs get
+# their own group and cannot displace a pending release.
 concurrency:
-  group: release
+  group: ${{ inputs.validate_only && format('validate-{0}', github.ref) || 'release' }}
   cancel-in-progress: false
 
 permissions: {}
@@ -62,6 +64,10 @@ jobs:
             echo "::error::Versions disagree (app.json version $version, buildNumber $build, package.json $pkg). Bump them together with npm run release."
             exit 1
           fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::app.json version must look like 1.2.3."
+            exit 1
+          fi
           tag="app-v$version"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -72,13 +78,20 @@ jobs:
             exit 0
           fi
 
-          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_TYPE" = "tag" ]; then
             if [ "$GITHUB_REF_NAME" != "$tag" ]; then
               echo "::error::Tag $GITHUB_REF_NAME does not match app.json version $version."
               exit 1
             fi
             # A release by this workflow means the merge to main already shipped it.
-            author=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq .author.login 2>/dev/null || true)
+            author=""
+            if ! author=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq .author.login 2> gh-error.txt); then
+              if ! grep -q "HTTP 404" gh-error.txt; then
+                echo "::error::Could not check for an existing release of $tag: $(cat gh-error.txt)"
+                exit 1
+              fi
+              author=""
+            fi
             if [ "$author" = "github-actions[bot]" ]; then
               echo "::notice::$tag was already shipped from main; skipping."
               echo "ship=false" >> "$GITHUB_OUTPUT"
@@ -108,8 +121,28 @@ jobs:
             exit 1
           fi
 
-  build-and-upload:
+  # Merging is not gated on CI, so the release runs the same checks itself.
+  verify:
     needs: plan
+    if: needs.plan.outputs.ship == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Type check
+        run: npx tsc --noEmit
+      - name: Test
+        run: npm test
+
+  build-and-upload:
+    needs: [plan, verify]
     if: needs.plan.outputs.ship == 'true'
     runs-on: macos-26
     timeout-minutes: 60
@@ -224,7 +257,7 @@ jobs:
   # Runs only after a successful upload, so a failed build leaves no tag and
   # a rerun (or another dispatch) can ship the same version.
   publish:
-    needs: [plan, build-and-upload]
+    needs: [plan, verify, build-and-upload]
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -235,9 +268,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
           VERSION: ${{ needs.plan.outputs.version }}
+        # Creating the ref first fails if someone tagged meanwhile, so the
+        # release never lands on a commit other than the one uploaded.
         run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
           gh release create "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
+            --verify-tag \
             --title "CourseBell v$VERSION" \
             --generate-notes

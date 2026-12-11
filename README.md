@@ -38,14 +38,14 @@ npm run test:watch
 
 ## Releasing
 
-Bump the version, create a tag, and push to trigger a TestFlight build:
+Bump the version and merge it to `main` through a pull request. The Release
+workflow then uploads the build to TestFlight, tags `app-v<version>`, and
+creates the GitHub Release. See `CLAUDE.md` for the full steps.
 
 ```bash
 npm run release -- patch   # 0.6.0 → 0.6.1
 npm run release -- minor   # 0.6.0 → 0.7.0
 npm run release -- major   # 0.6.0 → 1.0.0
-
-git push && git push origin app-v<version>
 ```
 
 ## CI/CD
@@ -53,4 +53,4 @@ git push && git push origin app-v<version>
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
 | **CI** (`ci.yml`) | Push to `main`, PRs | Type check + Jest tests |
-| **Release** (`release.yml`) | `app-v*` tag push, manual | Build iOS app and upload to TestFlight |
+| **Release** (`release.yml`) | Version bump merged to `main`, `app-v*` tag push, manual | Test, build iOS app, upload to TestFlight, tag and release |
