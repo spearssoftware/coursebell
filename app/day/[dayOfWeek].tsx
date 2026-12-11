@@ -18,8 +18,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { useSettingsStore } from '../../src/store/settings-store';
 import { EmptyState } from '../../src/components/EmptyState';
-import { parseTime, periodTimeWarning } from '../../src/lib/time-utils';
+import { endsAfterStart, parseTime, periodTimeWarning, toMinutes } from '../../src/lib/time-utils';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
+import type { Period } from '../../src/types';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const LAST_MINUTE = 23 * 60 + 59;
@@ -37,8 +38,14 @@ export default function DayEditorScreen() {
 
   const handleAddPeriod = () => {
     const lastPeriod = periods[periods.length - 1];
-    const baseTime = lastPeriod ? lastPeriod.endTime : '08:00';
-    const baseMins = parseInt(baseTime.split(':')[0]) * 60 + parseInt(baseTime.split(':')[1]);
+    // After a period whose end was slipped to AM, follow its start instead,
+    // or the new period lands in the middle of the night.
+    const baseTime = !lastPeriod
+      ? '08:00'
+      : endsAfterStart(lastPeriod.startTime, lastPeriod.endTime)
+        ? lastPeriod.endTime
+        : lastPeriod.startTime;
+    const baseMins = toMinutes(baseTime);
     const startMins = lastPeriod ? baseMins + timeBetweenPeriods : baseMins;
     // Times past 23:59 would roll the bells over into the next morning.
     if (startMins > LAST_MINUTE - 1) {
@@ -166,7 +173,7 @@ export default function DayEditorScreen() {
               </View>
             </View>
 
-            <PeriodTimeWarning startTime={period.startTime} endTime={period.endTime} />
+            <PeriodTimeWarning period={period} />
 
             <View style={styles.bellSection}>
               <BellToggle
@@ -255,8 +262,8 @@ function BellToggle({
   );
 }
 
-function PeriodTimeWarning({ startTime, endTime }: { startTime: string; endTime: string }) {
-  const warning = periodTimeWarning(startTime, endTime);
+function PeriodTimeWarning({ period }: { period: Period }) {
+  const warning = periodTimeWarning(period);
   if (!warning) return null;
   return (
     <View style={styles.timeWarning}>

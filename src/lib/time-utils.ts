@@ -75,24 +75,50 @@ export function msUntilNextMidnight(now: Date = new Date()): number {
   return midnight.getTime() - now.getTime();
 }
 
-// Before this, a bell is almost always an AM/PM slip in the time picker
-// (say 1:20 AM for 1:20 PM), which rings in the middle of the night.
+
+/**
+ * Whether a period ends after it starts. A school period that doesn't is an
+ * AM/PM slip in the picker (1:50 AM for 1:50 PM), not one that runs past
+ * midnight, so callers drop its end-side bells rather than book them at night.
+ */
+export function endsAfterStart(startTime: string, endTime: string): boolean {
+  return toMinutes(endTime) > toMinutes(startTime);
+}
+
+// Before this, a bell is almost always an AM/PM slip in the picker (say
+// 1:20 AM for 1:20 PM), which rings in the middle of the night.
 const EARLIEST_LIKELY_BELL = 5 * 60;
+
+interface PeriodTimes {
+  startTime: string;
+  endTime: string;
+  bellAtStart: boolean;
+  bellAtEnd: boolean;
+  bellBeforeEnd: boolean;
+}
 
 /**
  * Times that are valid but almost certainly not what the teacher meant,
  * worded for the period editor. Null when the period looks fine.
  */
-export function periodTimeWarning(startTime: string, endTime: string): string | null {
+export function periodTimeWarning(period: PeriodTimes): string | null {
+  const { startTime, endTime } = period;
   if (!isValidTime(startTime) || !isValidTime(endTime)) return null;
-  const start = toMinutes(startTime);
-  const end = toMinutes(endTime);
-  if (end <= start) {
-    return `Ends at ${formatTimeDisplay(endTime)}, before it starts. Check AM/PM. Its end and warning bells won't ring until this is fixed.`;
+
+  if (!endsAfterStart(startTime, endTime)) {
+    const message = `Ends at ${formatTimeDisplay(endTime)}, at or before its start at ${formatTimeDisplay(startTime)}. Double-check AM or PM.`;
+    const dropped = [period.bellBeforeEnd && 'warning', period.bellAtEnd && 'end'].filter(Boolean);
+    if (dropped.length === 0) return message;
+    const kept = period.bellAtStart ? 'The start bell still rings, but its' : 'Its';
+    return `${message} ${kept} ${dropped.join(' and ')} bell${dropped.length === 1 ? '' : 's'} won't ring until this is fixed.`;
   }
-  const early = [startTime, endTime].find((t) => toMinutes(t) < EARLIEST_LIKELY_BELL);
+
+  const ringing = [period.bellAtStart && startTime, period.bellAtEnd && endTime].filter(
+    (t): t is string => Boolean(t),
+  );
+  const early = ringing.find((t) => toMinutes(t) < EARLIEST_LIKELY_BELL);
   if (early) {
-    return `A bell rings at ${formatTimeDisplay(early)}, in the middle of the night. Check AM/PM.`;
+    return `A bell rings at ${formatTimeDisplay(early)}, in the middle of the night. Double-check AM or PM.`;
   }
   return null;
 }

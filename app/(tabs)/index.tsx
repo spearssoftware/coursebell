@@ -8,15 +8,21 @@ import { useSettingsStore } from '../../src/store/settings-store';
 import { CountdownTimer } from '../../src/components/CountdownTimer';
 import { PeriodRow } from '../../src/components/PeriodRow';
 import { EmptyState } from '../../src/components/EmptyState';
-import { getCurrentTime, isTimeBefore, isTimeAfterOrEqual, formatTimeDisplay } from '../../src/lib/time-utils';
+import { endsAfterStart, getCurrentTime, isTimeBefore, isTimeAfterOrEqual, formatTimeDisplay } from '../../src/lib/time-utils';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
 import type { Period } from '../../src/types';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
+// A period whose end was slipped to AM rings no end bells (see
+// endsAfterStart), so treat it as running from its start to the end of the day.
+function periodEnd(p: Period): string {
+  return endsAfterStart(p.startTime, p.endTime) ? p.endTime : '23:59';
+}
+
 function getActivePeriodIndex(periods: Period[], now: string): number {
   return periods.findIndex(
-    (p) => isTimeAfterOrEqual(now, p.startTime) && isTimeBefore(now, p.endTime),
+    (p) => isTimeAfterOrEqual(now, p.startTime) && isTimeBefore(now, periodEnd(p)),
   );
 }
 
@@ -35,6 +41,7 @@ function getNextBellTime(
     if (p.bellAtStart && isTimeBefore(now, p.startTime)) {
       candidates.push({ period: p, time: p.startTime });
     }
+    if (!endsAfterStart(p.startTime, p.endTime)) continue;
     if (p.bellBeforeEnd) {
       const endMins = parseInt(p.endTime.split(':')[0]) * 60 + parseInt(p.endTime.split(':')[1]);
       const warnTime = toHHMM(endMins - warningMinutes);
@@ -93,7 +100,7 @@ export default function TodayScreen() {
   const nextBell = getNextBellTime(periods, now, warningMinutes);
   const allDone =
     periods.length > 0 &&
-    isTimeAfterOrEqual(now, periods[periods.length - 1].endTime);
+    isTimeAfterOrEqual(now, periodEnd(periods[periods.length - 1]));
 
   const dateStr = new Date().toLocaleDateString('en-US', {
     month: 'long',
@@ -169,7 +176,7 @@ export default function TodayScreen() {
               key={period.id}
               period={period}
               isActive={index === activePeriodIndex}
-              isPast={isTimeAfterOrEqual(now, period.endTime)}
+              isPast={isTimeAfterOrEqual(now, periodEnd(period))}
             />
           ))}
         </View>

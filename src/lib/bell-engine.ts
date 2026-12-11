@@ -1,5 +1,5 @@
 import * as Notifications from 'expo-notifications';
-import { dateKey, isValidTime, parseTime, toMinutes } from './time-utils';
+import { dateKey, endsAfterStart, isValidTime, parseTime, toMinutes } from './time-utils';
 import { DEFAULT_BELL_SOUNDS } from '../types';
 import type { BellSound, BellSounds, DaySchedule, Period } from '../types';
 
@@ -47,12 +47,11 @@ export function computeBellTimes(
       continue;
     }
 
-    // An end at or before the start is an AM/PM slip in the picker (1:20 AM
-    // for 1:20 PM). Booking it as-is rings in the middle of the night, so keep
-    // the start bell and drop the end-side ones; the editor flags the period.
-    const endsAfterStart = toMinutes(period.endTime) > toMinutes(period.startTime);
-    if (!endsAfterStart && (period.bellAtEnd || period.bellBeforeEnd)) {
-      console.warn(`Skipping end bells for "${period.label}": ends ${period.endTime}, before it starts at ${period.startTime}`);
+    // An end at or before the start is an AM/PM slip (see endsAfterStart);
+    // keep the start bell and drop the end-side ones. The day editor flags it.
+    const endOk = endsAfterStart(period.startTime, period.endTime);
+    if (!endOk && (period.bellAtEnd || period.bellBeforeEnd)) {
+      console.warn(`Skipping end bells for "${period.label}": ends ${period.endTime}, at or before its start ${period.startTime}`);
     }
 
     if (period.bellAtStart) {
@@ -69,7 +68,7 @@ export function computeBellTimes(
       }
     }
 
-    if (period.bellBeforeEnd && endsAfterStart) {
+    if (period.bellBeforeEnd && endOk) {
       const startMins = toMinutes(period.startTime);
       const endMins = toMinutes(period.endTime);
       const warnMins = endMins - warningMinutes;
@@ -87,7 +86,7 @@ export function computeBellTimes(
       }
     }
 
-    if (period.bellAtEnd && endsAfterStart) {
+    if (period.bellAtEnd && endOk) {
       const { hours, minutes } = parseTime(period.endTime);
       const d = new Date(day);
       d.setHours(hours, minutes, 0, 0);

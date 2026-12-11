@@ -63,6 +63,18 @@ describe('TodayScreen', () => {
     expect(screen.getByText('All done for today!')).toBeTruthy();
   });
 
+  it('treats a period whose end is at or before its start as running to the end of the day', () => {
+    jest.setSystemTime(new Date(2026, 1, 16, 13, 30, 0));
+    setStoreForDay(1, [
+      { id: 'pm', label: 'Period 5', startTime: '13:00', endTime: '01:50', sortOrder: 0, bellAtStart: true, bellAtEnd: true, bellBeforeEnd: true },
+    ]);
+
+    render(<TodayScreen />);
+
+    expect(screen.queryByText('All done for today!')).toBeNull();
+    expect(screen.queryByText('Next Bell')).toBeNull();
+  });
+
   it('shows next bell countdown when future periods exist', () => {
     jest.setSystemTime(new Date(2026, 1, 16, 7, 30, 0));
     setStoreForDay(1, mondayPeriods);

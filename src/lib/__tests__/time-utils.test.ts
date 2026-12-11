@@ -8,6 +8,7 @@ import {
   formatCountdown,
   isValidTime,
   periodTimeWarning,
+  endsAfterStart,
 } from '../time-utils';
 
 describe('parseTime', () => {
@@ -162,27 +163,60 @@ describe('msUntilNextMidnight', () => {
   });
 });
 
+describe('endsAfterStart', () => {
+  it('is true for an ordinary period', () => {
+    expect(endsAfterStart('08:00', '08:50')).toBe(true);
+    expect(endsAfterStart('11:30', '12:20')).toBe(true);
+  });
+
+  it('is false when the end is at or before the start', () => {
+    expect(endsAfterStart('13:00', '01:50')).toBe(false);
+    expect(endsAfterStart('09:00', '09:00')).toBe(false);
+    expect(endsAfterStart('23:00', '00:30')).toBe(false);
+  });
+});
+
 describe('periodTimeWarning', () => {
+  const allBells = { bellAtStart: true, bellAtEnd: true, bellBeforeEnd: true };
+  const warn = (startTime: string, endTime: string, bells = allBells) =>
+    periodTimeWarning({ startTime, endTime, ...bells });
+
   it('is null for an ordinary period', () => {
-    expect(periodTimeWarning('08:00', '08:50')).toBeNull();
-    expect(periodTimeWarning('12:30', '13:20')).toBeNull();
+    expect(warn('08:00', '08:50')).toBeNull();
+    expect(warn('12:00', '12:50')).toBeNull();
   });
 
-  it('flags an end at or before the start', () => {
-    expect(periodTimeWarning('13:00', '01:50')).toMatch(/Ends at 1:50 AM, before it starts/);
-    expect(periodTimeWarning('09:00', '09:00')).toMatch(/before it starts/);
+  it('flags an end at or before the start and names the bells that won\'t ring', () => {
+    expect(warn('13:00', '01:50')).toBe(
+      'Ends at 1:50 AM, at or before its start at 1:00 PM. Double-check AM or PM. The start bell still rings, but its warning and end bells won\'t ring until this is fixed.',
+    );
+    expect(warn('09:00', '09:00')).toMatch(/at or before its start/);
   });
 
-  it('flags a bell in the middle of the night', () => {
-    expect(periodTimeWarning('01:00', '01:50')).toMatch(/rings at 1:00 AM/);
-    expect(periodTimeWarning('04:59', '05:30')).toMatch(/rings at 4:59 AM/);
+  it('only names end-side bells that are switched on', () => {
+    expect(warn('13:00', '01:50', { bellAtStart: false, bellAtEnd: true, bellBeforeEnd: false })).toBe(
+      'Ends at 1:50 AM, at or before its start at 1:00 PM. Double-check AM or PM. Its end bell won\'t ring until this is fixed.',
+    );
+    expect(warn('13:00', '01:50', { bellAtStart: true, bellAtEnd: false, bellBeforeEnd: false })).toBe(
+      'Ends at 1:50 AM, at or before its start at 1:00 PM. Double-check AM or PM.',
+    );
+  });
+
+  it('flags a bell in the middle of the night, including 12 AM for 12 PM', () => {
+    expect(warn('01:00', '01:50')).toMatch(/rings at 1:00 AM/);
+    expect(warn('00:30', '01:20')).toMatch(/rings at 12:30 AM/);
+    expect(warn('04:59', '05:30')).toMatch(/rings at 4:59 AM/);
+  });
+
+  it('ignores early times whose bell is off', () => {
+    expect(warn('04:00', '05:30', { bellAtStart: false, bellAtEnd: true, bellBeforeEnd: false })).toBeNull();
   });
 
   it('does not flag an early but plausible start', () => {
-    expect(periodTimeWarning('05:00', '05:50')).toBeNull();
+    expect(warn('05:00', '05:50')).toBeNull();
   });
 
   it('leaves invalid times to the import and engine checks', () => {
-    expect(periodTimeWarning('24:20', '25:10')).toBeNull();
+    expect(warn('24:20', '25:10')).toBeNull();
   });
 });
