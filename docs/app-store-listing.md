@@ -4,8 +4,10 @@ Source of truth for the CourseBell product page (App Store ID `6759270803`,
 English (U.S.)). Edit here first, then paste into App Store Connect. Limits are
 Apple's character caps; keep the counts current when editing.
 
-Name, subtitle, keywords, description, and screenshots can only change while a
-version is in Prepare for Submission. Promotional text can change at any time.
+Promotional text, description, keywords, and What's New stay editable while a
+version is Waiting for Review. Name and subtitle (App Information) can be saved
+at any time but only go live with the next version submitted after the change.
+Promotional text goes live immediately.
 
 ## Name (30)
 
