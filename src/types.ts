@@ -18,6 +18,21 @@ export const BELL_SOUND_IDS = ['school-bell', 'dinner-bell', 'chime', 'sonar-ala
 
 export type BellSound = (typeof BELL_SOUND_IDS)[number];
 
+export const BELL_SOUND_LABELS: Record<BellSound, string> = {
+  'school-bell': 'School Bell',
+  'dinner-bell': 'Dinner Bell',
+  'chime': 'Chime',
+  'sonar-alarm': 'Sonar Alarm',
+  'classic-alarm': 'Classic Alarm',
+  'melodic-alarm': 'Melodic Alarm',
+  'double-beep': 'Double Beep',
+  'up-and-down': 'Up and Down',
+  'retro-sms': 'Retro SMS',
+  'soft-triple': 'Soft Triple',
+  'whistle': 'Whistle',
+  'eight-bit': '8-Bit',
+};
+
 export interface BellSounds {
   start: BellSound;
   warning: BellSound;

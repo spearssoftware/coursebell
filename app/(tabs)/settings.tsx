@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router';
 import { useSettingsStore } from '../../src/store/settings-store';
 import { requestNotificationPermissions } from '../../src/lib/bell-engine';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
+import { BELL_SOUND_IDS, BELL_SOUND_LABELS } from '../../src/types';
 import type { BellSound, BellSounds } from '../../src/types';
 
 const SOUND_ASSETS: Record<BellSound, ReturnType<typeof require>> = {
@@ -24,20 +25,7 @@ const SOUND_ASSETS: Record<BellSound, ReturnType<typeof require>> = {
   'eight-bit': require('../../assets/sounds/eight-bit.wav'),
 };
 
-const BELL_SOUNDS: Array<{ id: BellSound; label: string }> = [
-  { id: 'school-bell', label: 'School Bell' },
-  { id: 'dinner-bell', label: 'Dinner Bell' },
-  { id: 'chime', label: 'Chime' },
-  { id: 'sonar-alarm', label: 'Sonar Alarm' },
-  { id: 'classic-alarm', label: 'Classic Alarm' },
-  { id: 'melodic-alarm', label: 'Melodic Alarm' },
-  { id: 'double-beep', label: 'Double Beep' },
-  { id: 'up-and-down', label: 'Up and Down' },
-  { id: 'retro-sms', label: 'Retro SMS' },
-  { id: 'soft-triple', label: 'Soft Triple' },
-  { id: 'whistle', label: 'Whistle' },
-  { id: 'eight-bit', label: '8-Bit' },
-];
+const BELL_SOUNDS = BELL_SOUND_IDS.map((id) => ({ id, label: BELL_SOUND_LABELS[id] }));
 
 function SoundPicker({
   selected,

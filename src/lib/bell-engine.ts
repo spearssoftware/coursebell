@@ -1,9 +1,14 @@
+import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { dateKey, endsAfterStart, isValidTime, parseTime, toMinutes } from './time-utils';
-import { DEFAULT_BELL_SOUNDS } from '../types';
+import { BELL_SOUND_IDS, BELL_SOUND_LABELS, DEFAULT_BELL_SOUNDS } from '../types';
 import type { BellSound, BellSounds, DaySchedule, Period } from '../types';
 
 const bellSoundFile = (sound: BellSound): string => `${sound}.wav`;
+
+// Android 8+ plays the channel's sound, not the notification's, and a channel's
+// sound and importance are fixed once it exists, so each sound gets a channel.
+const bellChannelId = (sound: BellSound): string => `bell-${sound}`;
 
 // Bells are booked days ahead so they still ring when the app isn't opened.
 // A full school day uses ~20 slots, so MAX_PENDING usually binds first and
@@ -13,7 +18,25 @@ const DAYS_AHEAD = 7;
 // iOS keeps only the 64 soonest pending local notifications and drops the rest.
 const MAX_PENDING = 64;
 
+// Idempotent. Runs before any permission prompt: Android 13+ only shows the
+// prompt once the app has a channel. HIGH importance makes a bell pop up and
+// sound rather than land silently in the shade.
+async function createBellChannels(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  await Promise.all(
+    BELL_SOUND_IDS.map((sound) =>
+      Notifications.setNotificationChannelAsync(bellChannelId(sound), {
+        name: `Bell: ${BELL_SOUND_LABELS[sound]}`,
+        importance: Notifications.AndroidImportance.HIGH,
+        sound: bellSoundFile(sound),
+      }),
+    ),
+  );
+}
+
 export async function requestNotificationPermissions(): Promise<boolean> {
+  await createBellChannels();
+
   const { status: existing } = await Notifications.getPermissionsAsync();
   if (existing === 'granted') return true;
 
@@ -209,6 +232,7 @@ async function rescheduleBells({
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DATE,
           date: bell.triggerDate,
+          channelId: bellChannelId(bellSounds[bell.bellType]),
         },
       }),
     ),
