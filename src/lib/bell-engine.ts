@@ -17,11 +17,14 @@ const DAYS_AHEAD = 7;
 // iOS keeps only the 64 soonest pending local notifications and drops the rest.
 const MAX_PENDING = 64;
 
+const firstRejection = (results: PromiseSettledResult<unknown>[]) =>
+  results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+
 // Idempotent. Runs before any permission prompt: Android 13+ only shows the
 // prompt once the app has a channel. HIGH importance makes a bell pop up and
-// sound rather than land silently in the shade.
-// A failed channel only costs that sound (bells fall back to the default
-// channel), so it must not stop the rest of the bells being booked.
+// sound rather than land silently in the shade. A failed channel only costs
+// that sound (its bells fall back to the default channel), so it must not stop
+// the rest of the bells being booked.
 async function createBellChannels(): Promise<void> {
   if (Platform.OS !== 'android') return;
   const results = await Promise.allSettled(
@@ -33,7 +36,7 @@ async function createBellChannels(): Promise<void> {
       }),
     ),
   );
-  const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+  const failed = firstRejection(results);
   if (failed) console.warn('Failed to create bell notification channels', failed.reason);
 }
 
@@ -223,23 +226,24 @@ async function rescheduleBells({
   // allSettled, not all: a rebuild must not finish while its bookings are still
   // in flight, or the next rebuild's cancel could land before them.
   const results = await Promise.allSettled(
-    bells.map((bell) =>
-      Notifications.scheduleNotificationAsync({
+    bells.map((bell) => {
+      const sound = bellSounds[bell.bellType];
+      return Notifications.scheduleNotificationAsync({
         content: {
           title: '\uD83D\uDD14 School Bell',
           body: bell.body,
-          sound: bellSoundFile(bellSounds[bell.bellType]),
+          sound: bellSoundFile(sound),
           // A bell is useless if a Focus swallows it until after the period ends.
           interruptionLevel: 'timeSensitive',
         },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DATE,
           date: bell.triggerDate,
-          channelId: bellChannelId(bellSounds[bell.bellType]),
+          channelId: bellChannelId(sound),
         },
-      }),
-    ),
+      });
+    }),
   );
-  const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+  const failed = firstRejection(results);
   if (failed) throw failed.reason;
 }

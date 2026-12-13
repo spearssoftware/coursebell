@@ -263,27 +263,7 @@ describe('scheduleBellNotifications — muted', () => {
   });
 });
 
-describe('scheduleBellNotifications — custom sounds', () => {
-  it('uses the specified bell sound for each notification type', async () => {
-    jest.useFakeTimers();
-    jest.setSystemTime(new Date(2026, 1, 16, 7, 0, 0));
-
-    await scheduleBellNotifications({
-      days: makeDays([periods[0]]),
-      warningMinutes: 2,
-      bellSounds: { start: 'dinner-bell', warning: 'double-beep', end: 'chime' },
-    });
-
-    const sounds = mockSchedule.mock.calls.map(
-      (call: [{ content: { sound: string } }]) => call[0].content.sound,
-    );
-    expect(sounds).toContain('dinner_bell.wav');
-    expect(sounds).toContain('double_beep.wav');
-    expect(sounds).toContain('chime.wav');
-
-    jest.useRealTimers();
-  });
-
+describe('scheduleBellNotifications — time sensitive', () => {
   it('marks bells time sensitive so a Focus does not swallow them', async () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date(2026, 1, 16, 7, 0, 0));
@@ -301,10 +281,16 @@ describe('scheduleBellNotifications — custom sounds', () => {
 });
 
 describe('Android notification channels', () => {
-  it('puts each bell on the channel for its sound', async () => {
+  beforeEach(() => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date(2026, 1, 16, 7, 0, 0));
+  });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('plays each bell\'s chosen sound on that sound\'s channel', async () => {
     await scheduleBellNotifications({
       days: makeDays([periods[0]]),
       warningMinutes: 2,
@@ -322,8 +308,6 @@ describe('Android notification channels', () => {
       ['double_beep.wav', 'bell-double-beep'],
       ['chime.wav', 'bell-chime'],
     ]);
-
-    jest.useRealTimers();
   });
 
   it('creates a high-importance channel per sound before asking for permission', async () => {
@@ -347,30 +331,22 @@ describe('Android notification channels', () => {
 
   it('creates the channels before booking any bell', async () => {
     jest.replaceProperty(Platform, 'OS', 'android');
-    jest.useFakeTimers();
-    jest.setSystemTime(new Date(2026, 1, 16, 7, 0, 0));
 
     await scheduleBellNotifications({ days: makeDays([periods[0]]), warningMinutes: 2 });
 
     expect(mockSchedule).toHaveBeenCalled();
     const lastChannel = Math.max(...mockSetChannel.mock.invocationCallOrder);
     expect(lastChannel).toBeLessThan(Math.min(...mockSchedule.mock.invocationCallOrder));
-
-    jest.useRealTimers();
   });
 
   it('still books bells when a channel cannot be created', async () => {
     jest.replaceProperty(Platform, 'OS', 'android');
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockSetChannel.mockRejectedValueOnce(new Error('boom'));
-    jest.useFakeTimers();
-    jest.setSystemTime(new Date(2026, 1, 16, 7, 0, 0));
 
     await scheduleBellNotifications({ days: makeDays([periods[0]]), warningMinutes: 2 });
 
     expect(mockSchedule).toHaveBeenCalledTimes(3);
-
-    jest.useRealTimers();
   });
 
   it('creates no channels on iOS', async () => {
