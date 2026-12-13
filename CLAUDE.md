@@ -51,6 +51,9 @@ git tag app-vX.Y.Z && git push origin app-vX.Y.Z
 gh release create app-vX.Y.Z --title "CourseBell vX.Y.Z" --generate-notes
 ```
 
+Before submitting the build for review, update What's New in
+`docs/app-store-listing.md` and re-check its claims against the release.
+
 The script bumps versions in `package.json` and `app.json`. Pushing the tag
 triggers `.github/workflows/release.yml`, which builds on a macOS runner
 (`expo prebuild` + `xcodebuild` with automatic signing via the App Store Connect

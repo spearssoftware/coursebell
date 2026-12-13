@@ -2,12 +2,13 @@
 
 Source of truth for the CourseBell product page (App Store ID `6759270803`,
 English (U.S.)). Edit here first, then paste into App Store Connect. Headings
-show Apple's character limits. Every claim must hold for the shipped app.
+show Apple's character limits. Every claim must hold for the shipped app;
+privacy claims follow PRIVACY.md.
 
-Promotional text, description, keywords, and What's New stay editable while a
-version is Waiting for Review. Name and subtitle (App Information) can be saved
-at any time but only go live with the next version submitted after the change.
-Promotional text goes live immediately.
+Promotional text can change any time and goes live immediately. Description,
+keywords, and What's New stay editable while a version is Waiting for Review.
+Name and subtitle (App Information) can be saved any time but only go live with
+the next version submitted after the change.
 
 ## Name (30)
 
@@ -23,10 +24,8 @@ Class Schedule & Period Alerts
 
 ## Keywords (100)
 
-Comma-separated, no spaces. Words already in the name, subtitle, or category
-(coursebell, class, schedule, period, alerts, education) are indexed already
-and are left out. The name stays plain CourseBell, so "school bell timer"
-lives here instead.
+Words already in the name, subtitle, or category (coursebell, class, schedule,
+period, alerts, education) are indexed already and are left out.
 
 ```text
 school,bell,timer,teacher,student,timetable,countdown,reminder,notification,classroom,clock,alarm
@@ -35,7 +34,7 @@ school,bell,timer,teacher,student,timetable,countdown,reminder,notification,clas
 ## Promotional text (170)
 
 ```text
-Set your week once and CourseBell rings every start, warning, and end bell. Bells are booked days ahead and topped up in the background.
+Free and private: no account, no ads, no data collected. Set up your bells once, then share the whole schedule with a QR code.
 ```
 
 ## Description (4000)
@@ -57,8 +56,7 @@ FOR STUDENTS
 
 KEY FEATURES
 - Live countdown to the next bell, with the current period highlighted
-- Start, warning, and end bells, each switchable per period
-- Warning bell 1 to 15 minutes before a period ends
+- Start, warning (1 to 15 minutes before the end), and end bells, each switchable per period
 - 12 bell sounds, set separately for start, warning, and end
 - Time-sensitive alerts that can break through Focus
 - A different schedule for each day of the week
@@ -74,10 +72,12 @@ Built for school weeks that repeat by weekday: the same bells every Monday, a di
 
 ## What's New: 1.1.4
 
+Overwrite each release; git keeps earlier notes.
+
 ```text
-• CourseBell now catches AM/PM mix-ups. If a period ends at or before it starts (1:50 AM instead of 1:50 PM), it skips the stray end and warning bells and the day editor flags the period so you can fix it.
-• The day editor also points out any bell set before 5 AM so you can double-check the time.
-• The Today screen and Add Period now handle those mistyped periods too: no more "All done" while one is still running, no countdown to its skipped bells, and no new period landing in the middle of the night after it.
+• CourseBell now catches AM/PM mix-ups. If a period ends at or before it starts (1:50 AM instead of 1:50 PM), its stray end and warning bells are skipped and the day editor flags it.
+• The day editor also flags any bell set before 5 AM.
+• The Today screen and Add Period now handle mistyped periods correctly.
 ```
 
 ## Screenshots
