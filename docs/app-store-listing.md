@@ -84,7 +84,9 @@ Overwrite each release; git keeps earlier notes.
 ## Screenshots
 
 Captioned frames, benefit first, in this order. Required sizes: iPhone 6.9"
-(1320 × 2868) and iPad 13" (2064 × 2752).
+(1320 × 2868) and iPad 13" (2064 × 2752). The finished frames and the
+`compose.sh` that captions them live in `docs/app-store-screenshots/`; change a
+caption in both places (the script stops if they differ).
 
 1. "Never miss a bell" — Today screen with live countdown
 2. "Start, warning, and end bells" — lock screen with a bell notification
