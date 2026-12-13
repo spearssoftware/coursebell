@@ -12,7 +12,7 @@ Promotional text goes live immediately.
 ## Name (30)
 
 ```text
-CourseBell: School Bell Timer
+CourseBell
 ```
 
 ## Subtitle (30)
@@ -24,11 +24,12 @@ Class Schedule & Period Alerts
 ## Keywords (100)
 
 Comma-separated, no spaces. Words already in the name, subtitle, or category
-(coursebell, school, bell, timer, class, schedule, period, alerts, education)
-are indexed already and are left out.
+(coursebell, class, schedule, period, alerts, education) are indexed already
+and are left out. The name stays plain CourseBell, so "school bell timer"
+lives here instead.
 
 ```text
-teacher,student,timetable,countdown,reminder,notification,classroom,passing,block,lunch,alarm,sound
+school,bell,timer,teacher,student,timetable,countdown,reminder,notification,classroom,block,alarm
 ```
 
 ## Promotional text (170)
