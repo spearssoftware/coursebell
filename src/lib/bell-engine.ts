@@ -1,13 +1,12 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { dateKey, endsAfterStart, isValidTime, parseTime, toMinutes } from './time-utils';
-import { BELL_SOUND_IDS, BELL_SOUND_LABELS, DEFAULT_BELL_SOUNDS } from '../types';
+import { BELL_SOUND_IDS, BELL_SOUND_LABELS, DEFAULT_BELL_SOUNDS, bellSoundFile } from '../types';
 import type { BellSound, BellSounds, DaySchedule, Period } from '../types';
-
-const bellSoundFile = (sound: BellSound): string => `${sound}.wav`;
 
 // Android 8+ plays the channel's sound, not the notification's, and a channel's
 // sound and importance are fixed once it exists, so each sound gets a channel.
+// Change the prefix if a sound file changes, or installed apps keep the old sound.
 const bellChannelId = (sound: BellSound): string => `bell-${sound}`;
 
 // Bells are booked days ahead so they still ring when the app isn't opened.
@@ -21,9 +20,11 @@ const MAX_PENDING = 64;
 // Idempotent. Runs before any permission prompt: Android 13+ only shows the
 // prompt once the app has a channel. HIGH importance makes a bell pop up and
 // sound rather than land silently in the shade.
+// A failed channel only costs that sound (bells fall back to the default
+// channel), so it must not stop the rest of the bells being booked.
 async function createBellChannels(): Promise<void> {
   if (Platform.OS !== 'android') return;
-  await Promise.all(
+  const results = await Promise.allSettled(
     BELL_SOUND_IDS.map((sound) =>
       Notifications.setNotificationChannelAsync(bellChannelId(sound), {
         name: `Bell: ${BELL_SOUND_LABELS[sound]}`,
@@ -32,6 +33,8 @@ async function createBellChannels(): Promise<void> {
       }),
     ),
   );
+  const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+  if (failed) console.warn('Failed to create bell notification channels', failed.reason);
 }
 
 export async function requestNotificationPermissions(): Promise<boolean> {

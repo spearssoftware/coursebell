@@ -18,6 +18,10 @@ export const BELL_SOUND_IDS = ['school-bell', 'dinner-bell', 'chime', 'sonar-ala
 
 export type BellSound = (typeof BELL_SOUND_IDS)[number];
 
+// Android resource names allow only lowercase letters, digits and underscores, so
+// the files can't share the hyphenated ids saved in people's settings.
+export const bellSoundFile = (sound: BellSound): string => `${sound.replace(/-/g, '_')}.wav`;
+
 export const BELL_SOUND_LABELS: Record<BellSound, string> = {
   'school-bell': 'School Bell',
   'dinner-bell': 'Dinner Bell',
