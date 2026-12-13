@@ -1,8 +1,8 @@
 # App Store listing
 
 Source of truth for the CourseBell product page (App Store ID `6759270803`,
-English (U.S.)). Edit here first, then paste into App Store Connect. Limits are
-Apple's character caps; keep the counts current when editing.
+English (U.S.)). Edit here first, then paste into App Store Connect. Headings
+show Apple's character limits. Every claim must hold for the shipped app.
 
 Promotional text, description, keywords, and What's New stay editable while a
 version is Waiting for Review. Name and subtitle (App Information) can be saved
@@ -29,13 +29,13 @@ and are left out. The name stays plain CourseBell, so "school bell timer"
 lives here instead.
 
 ```text
-school,bell,timer,teacher,student,timetable,countdown,reminder,notification,classroom,block,alarm
+school,bell,timer,teacher,student,timetable,countdown,reminder,notification,classroom,clock,alarm
 ```
 
 ## Promotional text (170)
 
 ```text
-Set your week once and CourseBell rings every start, warning, and end bell, booked a week ahead so they keep ringing even when you don't open the app.
+Set your week once and CourseBell rings every start, warning, and end bell. Bells are booked days ahead and topped up in the background.
 ```
 
 ## Description (4000)
@@ -43,17 +43,17 @@ Set your week once and CourseBell rings every start, warning, and end bell, book
 ```text
 Never miss a bell. CourseBell rings at the start of every class, a few minutes before it ends, and when it's over, so you always know where you need to be.
 
-Set up your week once: name each period, set its start and end times, and pick which bells it gets. CourseBell books your bells a week ahead and refreshes them in the background, so they keep ringing even on days you don't open the app.
+Set up your week once: name each period, set its start and end times, and pick which bells it gets. CourseBell books your bells days ahead and tops them up in the background, so skipping a day in the app doesn't mean skipping your bells.
 
 FOR TEACHERS
 - Get a heads-up before class ends so you can wrap up on time
-- Keep it open on a classroom iPad as a live countdown for the room
-- Share your bell schedule with students or colleagues as a QR code
+- Name periods your way: Advisory, Lunch Duty, Planning
+- Share your bell schedule with students or colleagues who use CourseBell
 
 FOR STUDENTS
-- See how many minutes are left in class at a glance
+- See a live countdown to the next bell
 - Know when passing time is up before the next bell
-- Scan a shared schedule instead of typing it in
+- Scan a shared schedule in the app instead of typing it in
 
 KEY FEATURES
 - Live countdown to the next bell, with the current period highlighted
@@ -62,14 +62,14 @@ KEY FEATURES
 - 12 bell sounds, set separately for start, warning, and end
 - Time-sensitive alerts that can break through Focus
 - A different schedule for each day of the week
-- Copy one day's periods to another in a tap
-- Mute today for assemblies, early dismissals, or days off
-- Share and import schedules by QR code or link
-- Schedule history with one-tap restore
-- Flags AM/PM mix-ups before they ring in the middle of the night
+- Copy one day's periods to another
+- Mute all of today's bells with one tap
+- Share schedules by QR code or link with other CourseBell users
+- Importing a schedule saves your old one to history, ready to restore
+- Catches AM/PM mix-ups in the day editor
 - Works offline. No account, no ads, no data collected.
 
-Built for any school week that runs on bells: traditional periods, block schedules, and a weekly late start or early release.
+Built for school weeks that repeat by weekday: the same bells every Monday, a different set for a weekly late-start day.
 ```
 
 ## What's New: 1.1.4
@@ -77,7 +77,7 @@ Built for any school week that runs on bells: traditional periods, block schedul
 ```text
 • CourseBell now catches AM/PM mix-ups. If a period ends at or before it starts (1:50 AM instead of 1:50 PM), it skips the stray end and warning bells and the day editor flags the period so you can fix it.
 • The day editor also points out any bell set before 5 AM so you can double-check the time.
-• The Today screen's countdown now follows the same rules as your bells, so it never counts down to a bell that won't ring.
+• The Today screen and Add Period now handle those mistyped periods too: no more "All done" while one is still running, no countdown to its skipped bells, and no new period landing in the middle of the night after it.
 ```
 
 ## Screenshots
