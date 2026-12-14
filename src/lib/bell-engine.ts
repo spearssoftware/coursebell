@@ -1,9 +1,13 @@
+import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { dateKey, endsAfterStart, isValidTime, parseTime, toMinutes } from './time-utils';
-import { DEFAULT_BELL_SOUNDS } from '../types';
+import { BELL_SOUND_IDS, BELL_SOUND_LABELS, DEFAULT_BELL_SOUNDS, bellSoundFile } from '../types';
 import type { BellSound, BellSounds, DaySchedule, Period } from '../types';
 
-const bellSoundFile = (sound: BellSound): string => `${sound}.wav`;
+// Android 8+ plays the channel's sound, not the notification's, and a channel's
+// sound and importance are fixed once it exists, so each sound gets a channel.
+// Change the prefix if a sound file changes, or installed apps keep the old sound.
+const bellChannelId = (sound: BellSound): string => `bell-${sound}`;
 
 // Bells are booked days ahead so they still ring when the app isn't opened.
 // A full school day uses ~20 slots, so MAX_PENDING usually binds first and
@@ -13,7 +17,32 @@ const DAYS_AHEAD = 7;
 // iOS keeps only the 64 soonest pending local notifications and drops the rest.
 const MAX_PENDING = 64;
 
+const firstRejection = (results: PromiseSettledResult<unknown>[]) =>
+  results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+
+// Idempotent. Runs before any permission prompt: Android 13+ only shows the
+// prompt once the app has a channel. HIGH importance makes a bell pop up and
+// sound rather than land silently in the shade. A failed channel only costs
+// that sound (its bells fall back to the default channel), so it must not stop
+// the rest of the bells being booked.
+async function createBellChannels(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  const results = await Promise.allSettled(
+    BELL_SOUND_IDS.map((sound) =>
+      Notifications.setNotificationChannelAsync(bellChannelId(sound), {
+        name: `Bell: ${BELL_SOUND_LABELS[sound]}`,
+        importance: Notifications.AndroidImportance.HIGH,
+        sound: bellSoundFile(sound),
+      }),
+    ),
+  );
+  const failed = firstRejection(results);
+  if (failed) console.warn('Failed to create bell notification channels', failed.reason);
+}
+
 export async function requestNotificationPermissions(): Promise<boolean> {
+  await createBellChannels();
+
   const { status: existing } = await Notifications.getPermissionsAsync();
   if (existing === 'granted') return true;
 
@@ -197,22 +226,24 @@ async function rescheduleBells({
   // allSettled, not all: a rebuild must not finish while its bookings are still
   // in flight, or the next rebuild's cancel could land before them.
   const results = await Promise.allSettled(
-    bells.map((bell) =>
-      Notifications.scheduleNotificationAsync({
+    bells.map((bell) => {
+      const sound = bellSounds[bell.bellType];
+      return Notifications.scheduleNotificationAsync({
         content: {
           title: '\uD83D\uDD14 School Bell',
           body: bell.body,
-          sound: bellSoundFile(bellSounds[bell.bellType]),
+          sound: bellSoundFile(sound),
           // A bell is useless if a Focus swallows it until after the period ends.
           interruptionLevel: 'timeSensitive',
         },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DATE,
           date: bell.triggerDate,
+          channelId: bellChannelId(sound),
         },
-      }),
-    ),
+      });
+    }),
   );
-  const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+  const failed = firstRejection(results);
   if (failed) throw failed.reason;
 }

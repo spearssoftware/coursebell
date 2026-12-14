@@ -78,7 +78,8 @@ def write_wav(name, buf, peak_dbfs=-1.0, fade_out=0.05):
     peak = max(abs(s) for s in buf) or 1.0
     g = 10 ** (peak_dbfs / 20) / peak
     samples = [max(-32768, min(32767, round(s * g * 32767))) for s in buf]
-    w = wave.open(f'assets/sounds/{name}.wav', 'wb')
+    # Android resource names can't contain '-'; matches bellSoundFile in src/types.ts.
+    w = wave.open(f"assets/sounds/{name.replace('-', '_')}.wav", 'wb')
     w.setnchannels(1)
     w.setsampwidth(2)
     w.setframerate(SR)

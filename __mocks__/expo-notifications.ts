@@ -6,7 +6,13 @@ export const SchedulableTriggerInputTypes = {
   CALENDAR: 'calendar',
 } as const;
 
+export const AndroidImportance = {
+  DEFAULT: 5,
+  HIGH: 6,
+} as const;
+
 export const setNotificationHandler = jest.fn();
+export const setNotificationChannelAsync = jest.fn(() => Promise.resolve(null));
 export const getPermissionsAsync = jest.fn(() =>
   Promise.resolve({ status: 'granted' }),
 );
