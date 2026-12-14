@@ -68,7 +68,8 @@
           "backgroundColor": "#0F766E"
         }
       ],
-      "expo-background-task"
+      "expo-background-task",
+      "./plugins/with-scene-lifecycle"
     ]
   }
 }
