@@ -6,7 +6,8 @@ show Apple's character limits. Every claim must hold for the shipped app;
 privacy claims follow PRIVACY.md.
 
 Promotional text can change any time and goes live immediately. Description,
-keywords, and What's New stay editable while a version is Waiting for Review.
+keywords, and What's New stay editable while a version is Waiting for Review
+and lock once it is approved, until the next version is created.
 Name and subtitle (App Information) can be saved any time but only go live with
 the next version submitted after the change.
 
