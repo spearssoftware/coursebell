@@ -1,9 +1,9 @@
 internal import Expo
 import React
 
-// Copied into ios/ by plugins/with-scene-lifecycle.js at prebuild. Creates the window and starts
-// React Native under the UIScene life cycle, and hands scene events to the
-// AppDelegate so Expo modules and RCTLinkingManager still receive them.
+// Copied into ios/ by plugins/with-scene-lifecycle.js at prebuild. Creates the
+// window and starts React Native under the UIScene life cycle, and hands scene
+// events to the AppDelegate so Expo modules and RCTLinkingManager still get them.
 @objc(SceneDelegate)
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   var window: UIWindow?
@@ -29,20 +29,30 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     let window = UIWindow(windowScene: windowScene)
     self.window = window
+    let previousWindow = appDelegate.window
     // Modules such as expo-system-ui read UIApplication.shared.delegate?.window.
     appDelegate.window = window
 
-    // Linking.getInitialURL() reads the URL from launch options, which are
-    // empty under the scene life cycle, so rebuild them from the connection options.
-    factory.startReactNative(
-      withModuleName: "main",
-      in: window,
-      launchOptions: Self.launchOptions(from: connectionOptions))
+    if let rootViewController = previousWindow?.rootViewController {
+      // UIKit reconnected a scene it had discarded while React Native kept
+      // running: move the existing root over instead of starting a second surface.
+      previousWindow?.rootViewController = nil
+      window.rootViewController = rootViewController
+      window.makeKeyAndVisible()
+    } else {
+      // Linking.getInitialURL() reads the URL from launch options, which are
+      // empty under the scene life cycle, so rebuild them from the connection options.
+      factory.startReactNative(
+        withModuleName: "main",
+        in: window,
+        launchOptions: Self.launchOptions(from: connectionOptions))
+    }
 
     connectionOptions.urlContexts.forEach { open($0) }
     connectionOptions.userActivities.forEach { continueActivity($0) }
   }
 
+  // appDelegate.window keeps the old window so a reconnect can reuse its root.
   func sceneDidDisconnect(_ scene: UIScene) {
     window = nil
   }
