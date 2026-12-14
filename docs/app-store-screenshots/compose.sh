@@ -5,7 +5,8 @@
 #
 # Usage: compose.sh <raw-dir>
 # <raw-dir> holds iphone-N-*.png (1320x2868) and ipad-N-*.png (2064x2752),
-# N = 1..6 in display order. Needs ImageMagick and rsvg-convert. Captions are
+# N = 1..6 in display order; raw/ holds the captures behind the current
+# frames. Needs ImageMagick and rsvg-convert. Captions are
 # set in Helvetica Bold, which rsvg-convert resolves on macOS.
 set -euo pipefail
 shopt -s nullglob
