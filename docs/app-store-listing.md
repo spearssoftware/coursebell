@@ -71,14 +71,12 @@ KEY FEATURES
 Built for school weeks that repeat by weekday: the same bells every Monday, a different set for a weekly late-start day.
 ```
 
-## What's New: 1.1.4
+## What's New: 1.1.5
 
 Overwrite each release; git keeps earlier notes.
 
 ```text
-• CourseBell now catches AM/PM mix-ups. If a period ends at or before it starts (1:50 AM instead of 1:50 PM), its stray end and warning bells are skipped and the day editor flags it.
-• The day editor also flags any bell set before 5 AM.
-• The Today screen and Add Period now handle mistyped periods correctly.
+• Updated for iOS 27.
 ```
 
 ## Screenshots
