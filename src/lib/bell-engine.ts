@@ -1,9 +1,31 @@
+import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { dateKey, endsAfterStart, isValidTime, parseTime, toMinutes } from './time-utils';
-import { DEFAULT_BELL_SOUNDS } from '../types';
+import { BELL_SOUND_LABELS, DEFAULT_BELL_SOUNDS } from '../types';
 import type { BellSound, BellSounds, DaySchedule, Period } from '../types';
 
-const bellSoundFile = (sound: BellSound): string => `${sound}.wav`;
+// Android resource names can't contain hyphens, so the files use underscores
+// while the ids, which are saved in settings, keep their hyphens.
+export const bellSoundFile = (sound: BellSound): string => `${sound.replace(/-/g, '_')}.wav`;
+
+// Android plays the sound of a notification's channel, not the notification's
+// own, and a channel's sound is fixed once created: one channel per sound.
+const bellChannelId = (sound: BellSound): string => `bell-${sound}`;
+
+async function ensureBellChannels(bellSounds: BellSounds): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  const sounds = new Set([bellSounds.start, bellSounds.warning, bellSounds.end]);
+  await Promise.all(
+    [...sounds].map((sound) =>
+      Notifications.setNotificationChannelAsync(bellChannelId(sound), {
+        name: BELL_SOUND_LABELS[sound],
+        importance: Notifications.AndroidImportance.HIGH,
+        sound: bellSoundFile(sound),
+        enableVibrate: true,
+      }),
+    ),
+  );
+}
 
 // Bells are booked days ahead so they still ring when the app isn't opened.
 // A full school day uses ~20 slots, so MAX_PENDING usually binds first and
@@ -192,6 +214,8 @@ async function rescheduleBells({
   const hasPermission = await requestNotificationPermissions();
   if (!hasPermission) return;
 
+  await ensureBellChannels(bellSounds);
+
   const bells = computeUpcomingBells(days, warningMinutes, new Date(), mutedDate);
 
   // allSettled, not all: a rebuild must not finish while its bookings are still
@@ -209,6 +233,7 @@ async function rescheduleBells({
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DATE,
           date: bell.triggerDate,
+          channelId: Platform.OS === 'android' ? bellChannelId(bellSounds[bell.bellType]) : undefined,
         },
       }),
     ),
