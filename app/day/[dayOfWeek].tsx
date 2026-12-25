@@ -201,7 +201,12 @@ export default function DayEditorScreen() {
         </TouchableOpacity>
       </ScrollView>
 
-      <Modal visible={showCopyModal} transparent animationType="fade">
+      <Modal
+        visible={showCopyModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowCopyModal(false)}
+      >
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}

@@ -205,4 +205,4 @@ for f, d in [(784, 0.05), (988, 0.05), (1175, 0.05), (1568, 0.22)]:
     tone(buf, t, d, f, 0.9, ROUNDED_SQUARE, attack=0.003, release=0.012,
          vib_hz=(6.0 if d > 0.1 else 0), vib_depth=0.01)
     t += d
-write_wav('eight_bit', buf, peak_dbfs=_5.0)
+write_wav('eight_bit', buf, peak_dbfs=-5.0)
