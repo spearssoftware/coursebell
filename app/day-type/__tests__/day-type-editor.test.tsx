@@ -1,4 +1,4 @@
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useScheduleStore } from '../../../src/store/schedule-store';
@@ -133,6 +133,15 @@ describe('DayTypeEditorScreen', () => {
     pressHeader('Delete');
 
     expect(alert).toHaveBeenCalledWith('Delete Day Type', 'Delete “Early Release”?', expect.any(Array));
+  });
+
+  it('sends a free Android user home, since Pro is not offered there', () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    useProStore.setState({ status: 'no', lastKnown: false });
+    open();
+
+    expect(screen.queryByText('Requires CourseBell Pro')).toBeNull();
+    expect(screen.UNSAFE_getByType('Redirect' as unknown as React.ComponentType).props.href).toBe('/');
   });
 
   it('offers nothing to edit without Pro (a refund, or a stale link)', () => {
