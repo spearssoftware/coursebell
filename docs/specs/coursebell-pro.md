@@ -155,6 +155,7 @@ Extend, do not replace:
 - **Share payload too large for a QR code**: the existing message "Schedule is too large to display as a QR code. Use Share Link instead." is shown. Today it appears only when the QR library fails to render; with day types in the payload a code can render yet be too dense to scan, so the message must also appear above a payload size the planner sets by testing on a device.
 - **Version `3` code scanned by v1.1.1 or earlier**: that version shows its existing "Invalid QR Code" alert. Accepted.
 - **Malformed version `3` data**: import is refused with the existing invalid-code alerts; nothing is partially imported.
+- **Version `3` period naming a sound this version doesn't have** (one added in a later release): not malformed. The period imports with no sound of its own and rings the default.
 - **Notification limit**: iOS keeps at most 64 pending notifications per app. Extra warnings add to the count. How many days ahead are scheduled belongs to the missed-bell fix; this feature must not cause any of today's bells to be dropped.
 
 ## Constraints
