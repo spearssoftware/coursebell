@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, AppState } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getLocales } from 'expo-localization';
@@ -70,17 +70,27 @@ export default function CalendarScreen() {
     setEditing(undefined);
   };
 
+  const importing = useRef(false);
   const handleImport = async (country: string) => {
     setPickerOpen(false);
-    if (!isProNow()) return;
-    const result = await importHolidays(country, new Date());
-    const message = [
-      `Added ${result.added} holidays. Skipped ${result.skipped} dates that already had an entry.`,
-      result.dataEnds ? `Holiday data ends ${formatDateKey(result.dataEnds)}.` : null,
-    ]
-      .filter(Boolean)
-      .join(' ');
-    Alert.alert('Public Holidays', message);
+    // A second tap on Add while the sheet slides away must not import twice.
+    if (importing.current || !isProNow()) return;
+    importing.current = true;
+    try {
+      const result = await importHolidays(country, new Date());
+      const message = [
+        `Added ${result.added} holidays. Skipped ${result.skipped} dates that already had an entry.`,
+        result.dataEnds ? `Holiday data ends ${formatDateKey(result.dataEnds)}.` : null,
+      ]
+        .filter(Boolean)
+        .join(' ');
+      Alert.alert('Public Holidays', message);
+    } catch (e) {
+      console.warn('Holiday import failed', e);
+      Alert.alert('Public Holidays', 'The holidays could not be saved. Please try again.');
+    } finally {
+      importing.current = false;
+    }
   };
 
   const handleRemoveImported = () =>

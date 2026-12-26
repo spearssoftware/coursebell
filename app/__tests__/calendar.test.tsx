@@ -80,6 +80,26 @@ describe('CalendarScreen', () => {
     ]));
   });
 
+  it('offers no past dates, moves the end with the start, and refuses ranges over a year', () => {
+    render(<CalendarScreen />);
+    fireEvent.press(screen.getByText('Add Date'));
+    fireEvent.press(screen.getByText('Date range'));
+
+    expect(screen.getByTestId('override-start').props.minimumDate).toBe(new Date(2027, 0, 1).getTime());
+    act(() => {
+      screen.getByTestId('override-start').props.onChange({ nativeEvent: { timestamp: new Date(2027, 0, 10).getTime() } });
+    });
+    expect(screen.getByTestId('override-end').props.date).toBe(new Date(2027, 0, 10).getTime());
+    expect(screen.queryByText('The range ends before it starts.')).toBeNull();
+
+    act(() => {
+      screen.getByTestId('override-end').props.onChange({ nativeEvent: { timestamp: new Date(2028, 0, 11).getTime() } });
+    });
+    expect(screen.getByText('Choose a range of a year or less.')).toBeTruthy();
+    fireEvent.press(screen.getByText('Save'));
+    expect(useScheduleStore.getState().overrides).toEqual([]);
+  });
+
   it('edits and deletes an entry', async () => {
     useScheduleStore.setState({ overrides: [future('2027-03-01', { label: 'Staff day' })] });
     render(<CalendarScreen />);
@@ -101,6 +121,36 @@ describe('CalendarScreen', () => {
 
     await waitFor(() => expect(alert).toHaveBeenCalledWith('Public Holidays', 'Added 5 holidays. Skipped 0 dates that already had an entry.'));
     expect(useScheduleStore.getState().overrides).toContainEqual({ date: '2027-11-25', kind: 'no-school', label: 'Thanksgiving Day', source: 'holiday' });
+  });
+
+  it('imports once when Add is tapped twice', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    render(<CalendarScreen />);
+    fireEvent.press(screen.getByText('Add Public Holidays'));
+
+    const add = screen.getByText('Add');
+    fireEvent.press(add);
+    fireEvent.press(add);
+
+    await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
+    expect(useScheduleStore.getState().history).toHaveLength(1);
+  });
+
+  it('says so when the import cannot be saved', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const realImport = useScheduleStore.getState().importHolidays;
+    useScheduleStore.setState({ importHolidays: jest.fn().mockRejectedValue(new Error('disk full')) });
+    try {
+      render(<CalendarScreen />);
+      fireEvent.press(screen.getByText('Add Public Holidays'));
+
+      fireEvent.press(screen.getByText('Add'));
+
+      await waitFor(() => expect(alert).toHaveBeenCalledWith('Public Holidays', 'The holidays could not be saved. Please try again.'));
+    } finally {
+      useScheduleStore.setState({ importHolidays: realImport });
+    }
   });
 
   it('starts with no country when the device region has no data', () => {

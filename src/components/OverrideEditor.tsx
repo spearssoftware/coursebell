@@ -1,5 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Modal, View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'react-native';
+import {
+  Modal,
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  ScrollView,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 import { addDays, dateKey, parseDateKey } from '../lib/time-utils';
@@ -27,6 +38,9 @@ export function datesBetween(start: string, end: string): string[] {
   }
   return dates;
 }
+
+/** The longest range one save can add: a school year with room to spare. */
+export const MAX_RANGE_DAYS = 366;
 
 /** Adds one date or a range, or edits one date's entry. */
 export function OverrideEditor({
@@ -57,7 +71,19 @@ export function OverrideEditor({
   }, [visible]);
 
   const lastDate = isRange ? end : start;
-  const invalidRange = lastDate < start;
+  const rangeError =
+    lastDate < start
+      ? 'The range ends before it starts.'
+      : datesBetween(start, lastDate).length > MAX_RANGE_DAYS
+        ? 'Choose a range of a year or less.'
+        : null;
+  const invalidRange = rangeError !== null;
+
+  // Moving the start past the end takes the end along.
+  const changeStart = (key: string) => {
+    setStart(key);
+    setEnd((current) => (current < key ? key : current));
+  };
   const entry: OverrideEntry = dayTypeId
     ? { kind: 'day-type', dayTypeId, label }
     : { kind: 'no-school', label };
@@ -83,7 +109,7 @@ export function OverrideEditor({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.content}>
           <Text style={styles.title}>{editing ? 'Edit Date' : 'Add Date'}</Text>
           <ScrollView bounces={false}>
@@ -114,7 +140,9 @@ export function OverrideEditor({
                   value={parseDateKey(start)}
                   mode="date"
                   display="compact"
-                  onValueChange={pick(setStart)}
+                  onValueChange={pick(changeStart)}
+                  // Past dates leave the Upcoming list at once, so they cannot be added.
+                  minimumDate={parseDateKey(dateKey(today))}
                   accentColor={colors.primary}
                 />
               )}
@@ -128,11 +156,12 @@ export function OverrideEditor({
                   mode="date"
                   display="compact"
                   onValueChange={pick(setEnd)}
+                  minimumDate={parseDateKey(start)}
                   accentColor={colors.primary}
                 />
               </View>
             )}
-            {invalidRange && <Text style={styles.error}>The range ends before it starts.</Text>}
+            {rangeError && <Text style={styles.error}>{rangeError}</Text>}
 
             <Text style={styles.sectionLabel}>Bells</Text>
             {[{ id: null, name: 'No school' }, ...dayTypes].map((option) => {
@@ -179,7 +208,7 @@ export function OverrideEditor({
             </TouchableOpacity>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

@@ -12,26 +12,26 @@ interface CountryPickerProps {
   onCancel: () => void;
 }
 
-const COUNTRIES = listCountries();
 
 /** A searchable list of the countries with bundled public holidays. */
 export function CountryPicker({ visible, initialCode, onConfirm, onCancel }: CountryPickerProps) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string | undefined>(undefined);
+  const countries = useMemo(() => (visible ? listCountries() : []), [visible]);
 
   useEffect(() => {
     if (!visible) return;
     setQuery('');
-    setSelected(COUNTRIES.some((c) => c.code === initialCode) ? initialCode : undefined);
-  }, [visible, initialCode]);
+    setSelected(countries.some((c) => c.code === initialCode) ? initialCode : undefined);
+  }, [visible, initialCode, countries]);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (q) return COUNTRIES.filter((c) => c.name.toLowerCase().includes(q));
+    if (q) return countries.filter((c) => c.name.toLowerCase().includes(q));
     // The device's region goes first, so its preselected row is in view.
-    const region = COUNTRIES.find((c) => c.code === initialCode);
-    return region ? [region, ...COUNTRIES.filter((c) => c !== region)] : COUNTRIES;
-  }, [query, initialCode]);
+    const region = countries.find((c) => c.code === initialCode);
+    return region ? [region, ...countries.filter((c) => c !== region)] : countries;
+  }, [query, initialCode, countries]);
 
   // Add only what the user can see selected, never a country the search hides.
   const canAdd = selected !== undefined && shown.some((c) => c.code === selected);

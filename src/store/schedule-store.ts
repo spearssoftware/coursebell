@@ -479,10 +479,11 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
     },
 
     removeImportedHolidays: async () => {
+      if (!get().overrides.some((o) => o.source === 'holiday')) return 0;
+      const history = await takeSnapshot('Before removing imported holidays', get());
+      // Computed after the await, so a date added meanwhile is kept.
       const kept = get().overrides.filter((o) => o.source !== 'holiday');
       const removed = get().overrides.length - kept.length;
-      if (removed === 0) return 0;
-      const history = await takeSnapshot('Before removing imported holidays', get());
       set({ overrides: kept, history });
       await persistOverrides(kept);
       return removed;

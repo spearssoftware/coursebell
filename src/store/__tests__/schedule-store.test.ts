@@ -638,6 +638,17 @@ describe('date overrides', () => {
     });
   });
 
+  it('keeps a date added while imported holidays are being removed', async () => {
+    await useScheduleStore.getState().importHolidays('US', parseDateKey('2027-01-01'));
+
+    await Promise.all([
+      useScheduleStore.getState().removeImportedHolidays(),
+      useScheduleStore.getState().addOverrides(['2027-03-03'], noSchool),
+    ]);
+
+    expect(useScheduleStore.getState().overrides.map((o) => o.date)).toEqual(['2027-03-03']);
+  });
+
   it('adds each date once when two imports overlap', async () => {
     const today = parseDateKey('2027-01-01');
 
