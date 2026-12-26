@@ -184,13 +184,24 @@ describe('QR import', () => {
     expect(alert.mock.calls.length).toBe(callsBefore + 1);
   });
 
-  it('tells a free user when a code holds only Pro content, and imports nothing', () => {
+  it('tells a free user when a code holds only Pro content, and imports nothing', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     useScheduleStore.setState({ days: week({ 1: [p('Mine')] }) });
     scanCode(encodeShare({ days: week({}), dayTypes: proData.dayTypes, weekdayChoices: {}, overrides: [], warningMinutes: 4 }, { isPro: true, includeOverrides: false })!);
+    await confirm(alert);
 
-    expect(alert).toHaveBeenCalledWith('Nothing to Import', 'This schedule has only day types or calendar dates, which need CourseBell Pro.', expect.any(Array));
+    expect(alert).toHaveBeenLastCalledWith('Nothing to Import', 'This schedule has only day types or calendar dates, which need CourseBell Pro.', expect.any(Array));
     expect(useScheduleStore.getState().days[1].periods.map((x) => x.label)).toEqual(['Mine']);
+  });
+
+  it('imports a code holding only day types for Pro', async () => {
+    setPro(true);
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    scanCode(encodeShare({ days: week({}), dayTypes: proData.dayTypes, weekdayChoices: {}, overrides: [], warningMinutes: 4 }, { isPro: true, includeOverrides: false })!);
+    await confirm(alert);
+
+    expect(useScheduleStore.getState().dayTypes.map((t) => t.name)).toEqual(['Early | Release']);
+    expect(alert).toHaveBeenLastCalledWith('Imported!', 'Schedule has been imported successfully.');
   });
 
   it('refuses a malformed version 3 code and changes nothing', () => {

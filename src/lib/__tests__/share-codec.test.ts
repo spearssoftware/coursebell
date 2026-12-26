@@ -3,6 +3,7 @@ jest.mock('../id');
 import { decodeShare, encodeSchedule, encodeShare, flattenForFree } from '../qr-codec';
 import type { ShareState } from '../qr-codec';
 import { fromBase64Utf8, toBase64Utf8, utf8Length } from '../base64';
+import { nothingForFreeUser } from '../share-import';
 import { resetIdCounter } from '../__mocks__/id';
 import type { DaySchedule, Period } from '../../types';
 
@@ -178,5 +179,15 @@ describe('UTF-8 base64', () => {
   it('counts UTF-8 bytes, an unpaired surrogate as three, without throwing', () => {
     expect(utf8Length('aé日🎉')).toBe(1 + 2 + 3 + 4);
     expect(utf8Length('x\ud800y')).toBe(5);
+  });
+});
+
+describe('nothingForFreeUser', () => {
+  it('stops only a free import of Pro-only content, never a plain version 2 week', () => {
+    const typesOnly = decodeShare('3|[3,[],[["Exam",[]]],[],[]]')!;
+    const emptyV2 = decodeShare(encodeSchedule(week({}), 3))!;
+    expect(nothingForFreeUser(typesOnly, false)).toBe(true);
+    expect(nothingForFreeUser(typesOnly, true)).toBe(false);
+    expect(nothingForFreeUser(emptyV2, false)).toBe(false);
   });
 });

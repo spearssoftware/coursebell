@@ -46,11 +46,6 @@ export default function ImportScreen() {
       return;
     }
 
-    if (nothingForFreeUser(result, isProNow())) {
-      Alert.alert('Nothing to Import', NOTHING_FOR_FREE, [{ text: 'OK', onPress: () => router.replace('/') }]);
-      return;
-    }
-
     const dayCount = importedDayCount(result);
     Alert.alert(
       'Import Schedule',
@@ -61,6 +56,10 @@ export default function ImportScreen() {
           text: 'Import',
           onPress: async () => {
             const pro = isProNow();
+            if (nothingForFreeUser(result, pro)) {
+              Alert.alert('Nothing to Import', NOTHING_FOR_FREE, [{ text: 'OK', onPress: () => router.replace('/') }]);
+              return;
+            }
             try {
               await importShared(result, { isPro: pro, source: 'link' });
             } catch (e) {

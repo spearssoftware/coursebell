@@ -57,13 +57,6 @@ export default function ShareScreen() {
       return;
     }
 
-    if (nothingForFreeUser(result, isProNow())) {
-      Alert.alert('Nothing to Import', NOTHING_FOR_FREE, [
-        { text: 'OK', onPress: () => { scanLock.current = false; setScanned(false); } },
-      ]);
-      return;
-    }
-
     const dayCount = importedDayCount(result);
     Alert.alert(
       'Import Schedule',
@@ -74,6 +67,12 @@ export default function ShareScreen() {
           text: 'Import',
           onPress: async () => {
             const pro = isProNow();
+            if (nothingForFreeUser(result, pro)) {
+              Alert.alert('Nothing to Import', NOTHING_FOR_FREE, [
+                { text: 'OK', onPress: () => { scanLock.current = false; setScanned(false); } },
+              ]);
+              return;
+            }
             try {
               await importShared(result, { isPro: pro, source: 'qr' });
             } catch (e) {
@@ -96,9 +95,8 @@ export default function ShareScreen() {
 
   const handleShareLink = async () => {
     if (!linkData) return;
-    const url = `coursebell://import?${encodeLinkData(linkData)}`;
     try {
-      await Share.share({ message: url });
+      await Share.share({ message: `coursebell://import?${encodeLinkData(linkData)}` });
     } catch {
       // user cancelled
     }

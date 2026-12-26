@@ -131,16 +131,32 @@ describe('link import', () => {
     expect(encodeLinkData(encodeSchedule(week({ 1: [p('Mrs. Smith’s class')] }), 5))).toMatch(/&enc=utf8$/);
   });
 
-  it('tells a free user when a link holds nothing they can use, and imports nothing', () => {
+  it('tells a free user when a link holds nothing they can use, and imports nothing', async () => {
     useProStore.setState({ ...initialPro, status: 'no', lastKnown: false, isLoaded: true }, true);
     useScheduleStore.setState({ days: week({ 1: [p('Mine')] }) });
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     const datesOnly = encodeShare({ ...shared, days: week({}), dayTypes: [], weekdayChoices: {} }, { isPro: true, includeOverrides: true })!;
+    await openUrl(`coursebell://import?${encodeLinkData(datesOnly)}`, alert);
+
+    expect(alert).toHaveBeenLastCalledWith('Nothing to Import', 'This schedule has only day types or calendar dates, which need CourseBell Pro.', expect.any(Array));
+    expect(useScheduleStore.getState().days[1].periods.map((x) => x.label)).toEqual(['Mine']);
+  });
+
+  it('imports a dates-only link for Pro, Pro status read when Import is tapped', async () => {
+    useProStore.setState({ ...initialPro, status: 'unknown', lastKnown: null, isLoaded: true }, true);
+    const alert: jest.SpyInstance = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const datesOnly = encodeShare({ ...shared, days: week({}), dayTypes: [], weekdayChoices: {} }, { isPro: true, includeOverrides: true })!;
     jest.mocked(useLocalSearchParams).mockReturnValue(routedParams(`coursebell://import?${encodeLinkData(datesOnly)}`));
     render(<ImportScreen />);
+    expect(alert.mock.calls[0][0]).toBe('Import Schedule');
 
-    expect(alert).toHaveBeenCalledWith('Nothing to Import', 'This schedule has only day types or calendar dates, which need CourseBell Pro.', expect.any(Array));
-    expect(useScheduleStore.getState().days[1].periods.map((x) => x.label)).toEqual(['Mine']);
+    // StoreKit answers while the confirmation is open.
+    useProStore.setState({ status: 'yes', lastKnown: true });
+    const importButton = alert.mock.calls[0][2].find((b: { text: string }) => b.text === 'Import');
+    await act(async () => importButton.onPress());
+
+    expect(useScheduleStore.getState().overrides).toEqual(shared.overrides);
+    expect(alert).toHaveBeenLastCalledWith('Imported!', 'Schedule has been imported successfully.', expect.any(Array));
   });
 
   it('refuses a link whose version 3 bytes are not UTF-8', () => {
