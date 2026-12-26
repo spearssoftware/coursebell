@@ -120,14 +120,18 @@ function parseJson<T>(json: string | null, fallback: T): T {
   return json ? (JSON.parse(json) as T) : fallback;
 }
 
-async function readOptional<T>(key: string, fallback: T): Promise<T> {
+async function readOptional<T>(key: string, fallback: T, isValid: (value: unknown) => boolean): Promise<T> {
   try {
-    return parseJson(await AsyncStorage.getItem(key), fallback);
+    const value: unknown = parseJson(await AsyncStorage.getItem(key), fallback);
+    if (isValid(value)) return value as T;
+    console.warn(`Ignoring ${key}: it does not hold the expected shape`);
   } catch (e) {
     console.warn(`Could not read ${key}; using an empty value`, e);
-    return fallback;
   }
+  return fallback;
 }
+
+const isPlainObject = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 interface ScheduleState extends ProScheduleData {
   days: DaySchedule[];
@@ -190,9 +194,9 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
       // The Pro keys load on their own, so a bad Pro value never costs the
       // weekday schedule its bells.
       const [dayTypes, weekdayChoices, overrides] = await Promise.all([
-        readOptional<DayType[]>(DAY_TYPES_KEY, []),
-        readOptional<WeekdayChoices>(WEEKDAY_CHOICES_KEY, {}),
-        readOptional<DateOverride[]>(DATE_OVERRIDES_KEY, []),
+        readOptional<DayType[]>(DAY_TYPES_KEY, [], Array.isArray),
+        readOptional<WeekdayChoices>(WEEKDAY_CHOICES_KEY, {}, isPlainObject),
+        readOptional<DateOverride[]>(DATE_OVERRIDES_KEY, [], Array.isArray),
       ]);
       try {
         const days = parseJson(await AsyncStorage.getItem(DAYS_KEY), emptyWeek());

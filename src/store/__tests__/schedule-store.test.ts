@@ -348,6 +348,17 @@ describe('Pro schedule data', () => {
     mockAsyncStorage.getItem.mockImplementation(realGet);
   });
 
+  it('ignores a Pro key that holds valid JSON of the wrong shape', async () => {
+    await mockAsyncStorage.setItem('@classhop/day-types', 'null');
+    await mockAsyncStorage.setItem('@classhop/weekday-choices', '[1]');
+    await mockAsyncStorage.setItem('@classhop/date-overrides', '{}');
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await useScheduleStore.getState().loadData();
+
+    expect(useScheduleStore.getState()).toMatchObject({ dayTypes: [], weekdayChoices: {}, overrides: [] });
+  });
+
   it('rejects empty and duplicate day type names, ignoring case and spaces', async () => {
     await useScheduleStore.getState().addDayType('Early Release');
 
