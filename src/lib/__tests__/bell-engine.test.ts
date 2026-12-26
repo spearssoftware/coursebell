@@ -380,3 +380,108 @@ describe('scheduleBellNotifications — overlapping calls', () => {
   });
 });
 
+
+describe('computeUpcomingBells — Pro date resolution', () => {
+  // Monday 2026-02-16, before school.
+  const mondayMorning = new Date(2026, 1, 16, 6, 0, 0);
+  const weekdays: DaySchedule[] = Array.from({ length: 7 }, (_, i) => ({
+    dayOfWeek: i,
+    periods: i >= 1 && i <= 5 ? [periods[0]] : [],
+  }));
+  const early = {
+    id: 'early',
+    name: 'Early Release',
+    periods: [{ ...periods[0], id: 'e', label: 'Early', startTime: '07:30', endTime: '07:50', bellBeforeEnd: false }],
+  };
+  const bodiesOn = (bells: ReturnType<typeof computeUpcomingBells>, date: number) =>
+    bells.filter((b) => b.triggerDate.getDate() === date).map((b) => b.body);
+
+  it('rings a weekday’s day type and a date’s override for a Pro user', () => {
+    const bells = computeUpcomingBells(weekdays, 2, mondayMorning, null, {
+      dayTypes: [early],
+      weekdayChoices: { 2: 'early' },
+      overrides: [{ date: '2026-02-18', kind: 'no-school', source: 'holiday' }],
+      isPro: true,
+    });
+
+    expect(bodiesOn(bells, 16)).toEqual(['Period 1 starting', '2 minutes left in Period 1', 'Period 1 ended']);
+    expect(bodiesOn(bells, 17)).toEqual(['Early starting', 'Early ended']);
+    expect(bodiesOn(bells, 18)).toEqual([]);
+  });
+
+  it('ignores stored Pro data without Pro', () => {
+    const context = {
+      dayTypes: [early],
+      weekdayChoices: { 2: 'early' } as const,
+      overrides: [{ date: '2026-02-18', kind: 'no-school' as const, source: 'holiday' as const }],
+    };
+
+    expect(computeUpcomingBells(weekdays, 2, mondayMorning, null, { ...context, isPro: false }))
+      .toEqual(computeUpcomingBells(weekdays, 2, mondayMorning));
+  });
+});
+
+describe('scheduleBellNotifications — Pro date overrides (AC 20)', () => {
+  const early = {
+    id: 'early',
+    name: 'Early Release',
+    periods: [{ ...periods[0], id: 'e', label: 'Early', startTime: '07:30', endTime: '07:50', bellBeforeEnd: false }],
+  };
+
+  beforeEach(() => {
+    // An earlier test leaves bookings resolving on a real timer.
+    mockSchedule.mockReset().mockResolvedValue('id');
+    mockCancel.mockReset().mockResolvedValue(undefined);
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date(2026, 1, 16, 7, 0, 0));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const todayBodies = () =>
+    mockSchedule.mock.calls
+      .map((call: [{ content: { body: string }; trigger: { date: Date } }]) => call[0])
+      .filter((c) => c.trigger.date.getDate() === 16)
+      .map((c) => c.content.body);
+
+  it('books the day type’s bells on a date with a day-type override', async () => {
+    await scheduleBellNotifications({
+      days: makeDays(periods),
+      warningMinutes: 2,
+      dayTypes: [early],
+      weekdayChoices: {},
+      overrides: [{ date: '2026-02-16', kind: 'day-type', dayTypeId: 'early', source: 'manual' }],
+      isPro: true,
+    });
+
+    expect(todayBodies()).toEqual(['Early starting', 'Early ended']);
+  });
+
+  it('books nothing today on a no-school date', async () => {
+    await scheduleBellNotifications({
+      days: makeDays(periods),
+      warningMinutes: 2,
+      dayTypes: [early],
+      weekdayChoices: {},
+      overrides: [{ date: '2026-02-16', kind: 'no-school', source: 'manual' }],
+      isPro: true,
+    });
+
+    expect(todayBodies()).toEqual([]);
+  });
+
+  it('books the weekday’s own bells when the user is not Pro', async () => {
+    await scheduleBellNotifications({
+      days: makeDays(periods),
+      warningMinutes: 2,
+      dayTypes: [early],
+      weekdayChoices: {},
+      overrides: [{ date: '2026-02-16', kind: 'no-school', source: 'manual' }],
+      isPro: false,
+    });
+
+    expect(todayBodies()).toContain('Period 1 starting');
+  });
+});

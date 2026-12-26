@@ -1,7 +1,8 @@
 import * as Notifications from 'expo-notifications';
 import { dateKey, endsAfterStart, isValidTime, parseTime, toMinutes } from './time-utils';
+import { resolveDay } from './day-resolver';
 import { DEFAULT_BELL_SOUNDS } from '../types';
-import type { BellSound, BellSounds, DaySchedule, Period } from '../types';
+import type { BellSound, BellSounds, DateOverride, DaySchedule, DayType, Period, WeekdayChoices } from '../types';
 
 const bellSoundFile = (sound: BellSound): string => `${sound}.wav`;
 
@@ -128,24 +129,39 @@ function mergeSimultaneousBells(sorted: BellNotification[]): BellNotification[] 
   return merged;
 }
 
+/** The Pro data that decides which periods ring on a date. */
+export interface ProScheduleContext {
+  dayTypes: DayType[];
+  weekdayChoices: WeekdayChoices;
+  overrides: DateOverride[];
+  isPro: boolean;
+}
+
+export const FREE_CONTEXT: ProScheduleContext = {
+  dayTypes: [],
+  weekdayChoices: {},
+  overrides: [],
+  isPro: false,
+};
+
 export function computeUpcomingBells(
   days: DaySchedule[],
   warningMinutes: number,
   now: Date,
   mutedDate: string | null = null,
+  context: ProScheduleContext = FREE_CONTEXT,
 ): BellNotification[] {
   const bells: BellNotification[] = [];
   for (let offset = 0; offset < DAYS_AHEAD; offset++) {
     const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
     if (dateKey(day) === mutedDate) continue;
-    const schedule = days.find((d) => d.dayOfWeek === day.getDay());
-    if (!schedule) continue;
-    bells.push(...computeBellTimes(schedule.periods, warningMinutes, now, day));
+    const { periods } = resolveDay(day, { days, ...context });
+    bells.push(...computeBellTimes(periods, warningMinutes, now, day));
   }
   return bells.slice(0, MAX_PENDING);
 }
 
-export interface BellScheduleInput {
+export interface BellScheduleInput extends Partial<ProScheduleContext> {
   days: DaySchedule[];
   warningMinutes: number;
   notificationsEnabled?: boolean;
@@ -184,6 +200,10 @@ async function rescheduleBells({
   notificationsEnabled = true,
   bellSounds = DEFAULT_BELL_SOUNDS,
   mutedDate = null,
+  dayTypes = FREE_CONTEXT.dayTypes,
+  weekdayChoices = FREE_CONTEXT.weekdayChoices,
+  overrides = FREE_CONTEXT.overrides,
+  isPro = FREE_CONTEXT.isPro,
 }: BellScheduleInput): Promise<void> {
   await Notifications.cancelAllScheduledNotificationsAsync();
 
@@ -192,7 +212,12 @@ async function rescheduleBells({
   const hasPermission = await requestNotificationPermissions();
   if (!hasPermission) return;
 
-  const bells = computeUpcomingBells(days, warningMinutes, new Date(), mutedDate);
+  const bells = computeUpcomingBells(days, warningMinutes, new Date(), mutedDate, {
+    dayTypes,
+    weekdayChoices,
+    overrides,
+    isPro,
+  });
 
   // allSettled, not all: a rebuild must not finish while its bookings are still
   // in flight, or the next rebuild's cancel could land before them.

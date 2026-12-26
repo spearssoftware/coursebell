@@ -8,7 +8,7 @@ import { scheduleBellNotifications } from '../src/lib/bell-engine';
 import { msUntilNextMidnight } from '../src/lib/time-utils';
 import { registerBellRefreshTask } from '../src/bell-refresh-task';
 import { refreshEntitlement } from '../src/lib/purchases';
-import { useProStore } from '../src/store/pro-store';
+import { selectIsPro, useProStore } from '../src/store/pro-store';
 import { useScheduleStore } from '../src/store/schedule-store';
 import { useSettingsStore } from '../src/store/settings-store';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
@@ -35,6 +35,10 @@ function BellScheduler() {
   const bellSounds = useSettingsStore((s) => s.bellSounds);
   const notificationsEnabled = useSettingsStore((s) => s.notificationsEnabled);
   const mutedDate = useSettingsStore((s) => s.mutedDate);
+  const dayTypes = useScheduleStore((s) => s.dayTypes);
+  const weekdayChoices = useScheduleStore((s) => s.weekdayChoices);
+  const overrides = useScheduleStore((s) => s.overrides);
+  const isPro = useProStore(selectIsPro);
 
   useEffect(() => {
     registerBellRefreshTask();
@@ -47,7 +51,10 @@ function BellScheduler() {
     const reschedule = () => {
       clearTimeout(midnight);
       midnight = setTimeout(reschedule, msUntilNextMidnight());
-      scheduleBellNotifications({ days, warningMinutes, notificationsEnabled, bellSounds, mutedDate });
+      scheduleBellNotifications({
+        days, warningMinutes, notificationsEnabled, bellSounds, mutedDate,
+        dayTypes, weekdayChoices, overrides, isPro,
+      });
     };
     reschedule();
     // Only a real return from background: inactive -> active also fires when
@@ -61,7 +68,7 @@ function BellScheduler() {
       sub.remove();
       clearTimeout(midnight);
     };
-  }, [days, warningMinutes, bellSounds, notificationsEnabled, mutedDate]);
+  }, [days, warningMinutes, bellSounds, notificationsEnabled, mutedDate, dayTypes, weekdayChoices, overrides, isPro]);
 
   return null;
 }
@@ -139,6 +146,14 @@ export default function RootLayout() {
             options={{
               presentation: 'card',
               headerTitle: 'Edit Day',
+              headerBackTitle: 'Schedule',
+            }}
+          />
+          <Stack.Screen
+            name="day-type/[id]"
+            options={{
+              presentation: 'card',
+              headerTitle: 'Edit Day Type',
               headerBackTitle: 'Schedule',
             }}
           />

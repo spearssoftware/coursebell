@@ -83,7 +83,27 @@ describe('RootLayout', () => {
     const { bellSounds } = useSettingsStore.getState();
     expect(mockSchedule).toHaveBeenCalledWith({
       days, warningMinutes: 4, notificationsEnabled: false, bellSounds, mutedDate: '2026-02-16',
+      dayTypes: [], weekdayChoices: {}, overrides: [], isPro: false,
     });
+  });
+
+  it('rebooks when Pro data or Pro status changes (AC 20)', () => {
+    loadStores(true);
+    render(<RootLayout />);
+    const dayTypes = [{ id: 'early', name: 'Early Release', periods: [] }];
+
+    act(() => useScheduleStore.setState({ dayTypes }));
+    act(() => useScheduleStore.setState({ weekdayChoices: { 1: 'early' } }));
+    act(() => useScheduleStore.setState({ overrides: [{ date: '2026-02-17', kind: 'no-school', source: 'manual' }] }));
+    act(() => useProStore.setState({ status: 'yes' }));
+
+    expect(mockSchedule).toHaveBeenCalledTimes(5);
+    expect(mockSchedule).toHaveBeenLastCalledWith(expect.objectContaining({
+      dayTypes,
+      weekdayChoices: { 1: 'early' },
+      overrides: [{ date: '2026-02-17', kind: 'no-school', source: 'manual' }],
+      isPro: true,
+    }));
   });
 
   it('reschedules only when the app returns from the background', () => {

@@ -5,6 +5,8 @@ import * as Notifications from 'expo-notifications';
 import { Ionicons } from '@expo/vector-icons';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { useSettingsStore } from '../../src/store/settings-store';
+import { selectIsPro, useProStore } from '../../src/store/pro-store';
+import { resolveDay } from '../../src/lib/day-resolver';
 import { CountdownTimer } from '../../src/components/CountdownTimer';
 import { computeBellTimes } from '../../src/lib/bell-engine';
 import { PeriodRow } from '../../src/components/PeriodRow';
@@ -32,7 +34,8 @@ function toHHMM(d: Date): string {
 }
 
 export default function TodayScreen() {
-  const { days, isLoaded } = useScheduleStore();
+  const { days, dayTypes, weekdayChoices, overrides, isLoaded } = useScheduleStore();
+  const isPro = useProStore(selectIsPro);
   const warningMinutes = useSettingsStore((s) => s.warningMinutes);
   const notificationsEnabled = useSettingsStore((s) => s.notificationsEnabled);
   const isMutedToday = useSettingsStore((s) => s.isMutedToday());
@@ -66,8 +69,12 @@ export default function TodayScreen() {
   );
 
   const today = new Date().getDay();
-  const daySchedule = days.find((d) => d.dayOfWeek === today);
-  const periods = daySchedule?.periods ?? [];
+  // `now` changes each minute, so the resolved day follows midnight.
+  const resolved = useMemo(
+    () => resolveDay(new Date(), { days, dayTypes, weekdayChoices, overrides, isPro }),
+    [days, dayTypes, weekdayChoices, overrides, isPro, now],
+  );
+  const periods = resolved.periods;
 
   const activePeriodIndex = getActivePeriodIndex(periods, now);
   // The engine's own bells, so the countdown matches what iOS will ring.
@@ -99,6 +106,7 @@ export default function TodayScreen() {
       <View style={styles.header}>
         <Text style={styles.dayName}>{DAY_NAMES[today]}</Text>
         <Text style={styles.date}>{dateStr}</Text>
+        {resolved.kind === 'day-type' && <Text style={styles.dayTypeName}>{resolved.name}</Text>}
       </View>
 
       {osPermissionDenied && (
@@ -196,6 +204,12 @@ const styles = StyleSheet.create({
   date: {
     fontSize: fontSize.sm,
     color: colors.textSecondary,
+    marginTop: spacing.xs,
+  },
+  dayTypeName: {
+    fontSize: fontSize.md,
+    fontWeight: '600',
+    color: colors.primary,
     marginTop: spacing.xs,
   },
   permissionBanner: {
