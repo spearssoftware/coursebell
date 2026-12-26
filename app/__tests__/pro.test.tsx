@@ -116,7 +116,10 @@ describe('ProScreen', () => {
 
   it('thanks the buyer when an approval arrives while a retry is cancelled', async () => {
     useProStore.setState({ pending: true });
+    // buyPro clears the wait before opening the sheet, as the real one does.
     mockBuy.mockImplementation(async () => {
+      useProStore.getState().setPending(false);
+      await new Promise((resolve) => setTimeout(resolve, 0));
       await useProStore.getState().setStatus('yes');
       return 'cancelled';
     });
