@@ -258,6 +258,19 @@ describe('CalendarScreen', () => {
     await waitFor(() => expect(useScheduleStore.getState().overrides.map((o) => o.date)).toEqual(['2027-01-02']));
   });
 
+  it('moves a range left open past midnight up to the new today', async () => {
+    render(<CalendarScreen />);
+    fireEvent.press(screen.getByText('Add Date'));
+    fireEvent.press(screen.getByText('Date range'));
+
+    act(() => jest.advanceTimersByTime(15 * 60 * 60 * 1000));
+
+    expect(screen.queryByText('Choose today or a later date.')).toBeNull();
+    expect(screen.queryByText('The range ends before it starts.')).toBeNull();
+    fireEvent.press(screen.getByText('Save'));
+    await waitFor(() => expect(useScheduleStore.getState().overrides.map((o) => o.date)).toEqual(['2027-01-02']));
+  });
+
   it('ignores a holiday removal confirmed after Pro was lost', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     useScheduleStore.setState({ overrides: [future('2027-11-25', { source: 'holiday' })] });
