@@ -177,15 +177,20 @@ export function computeUpcomingBells(
   return withinPendingLimit(bells);
 }
 
-// Extra warnings must never push one of the next school day's other bells past
-// the limit. That is today, or the next day with bells when booking happens in
-// the evening, at the weekend or on a muted day. Its bells that are not
-// extra-only keep their slots, and everything else fills the rest in time order.
+// Extra warnings must never push out the other bells of the next two days that
+// have any, so booking in the evening, at the weekend or on a muted day still
+// protects the coming school day. Those bells keep their slots, as do bells
+// sooner than all of them, and everything else fills the rest in time order.
+// Free users have no extra warnings, so this is the soonest 64 for them.
+const RESERVED_DAYS = 2;
+
 function withinPendingLimit(bells: BellNotification[]): BellNotification[] {
   if (bells.length <= MAX_PENDING) return bells;
-  const first = bells.find((b) => !b.extraOnly);
-  const day = first && dateKey(first.triggerDate);
-  const reserved = (b: BellNotification) => !b.extraOnly && dateKey(b.triggerDate) === day;
+  const regular = bells.filter((b) => !b.extraOnly);
+  const days = [...new Set(regular.map((b) => dateKey(b.triggerDate)))].slice(0, RESERVED_DAYS);
+  const firstRegular = regular[0]?.triggerDate.getTime() ?? Infinity;
+  const reserved = (b: BellNotification) =>
+    b.triggerDate.getTime() < firstRegular || (!b.extraOnly && days.includes(dateKey(b.triggerDate)));
   let room = MAX_PENDING - bells.filter(reserved).length;
   return bells.filter((b) => reserved(b) || room-- > 0).slice(0, MAX_PENDING);
 }

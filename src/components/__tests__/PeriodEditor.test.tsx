@@ -208,7 +208,7 @@ describe('PeriodEditor — Pro user', () => {
     fireEvent.press(screen.getByText('Every bell of this period uses it. Default uses the Settings sounds.'));
     expect(screen.getByText('School Bell')).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText('Close'));
+    fireEvent.press(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByText('School Bell')).toBeNull();
   });
 
