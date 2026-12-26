@@ -152,20 +152,55 @@ describe('SettingsScreen', () => {
     expect(within(startRow).getByText('lock-closed')).toBeTruthy();
     expect(within(startRow).getByText('checkmark-circle')).toBeTruthy();
     expect(churchBells.slice(1).every((row) => !row.props.accessibilityState.selected)).toBe(true);
-    expect(screen.getByText('Church Bell rings School Bell until Pro is unlocked again.')).toBeTruthy();
+    expect(screen.getByText('School Bell rings instead of Church Bell until Pro is unlocked again.')).toBeTruthy();
   });
 
-  it('still chooses a sound when its preview cannot play', () => {
-    jest.spyOn(console, 'warn').mockImplementation(() => {});
+  it('shows the hint only while a Pro choice rings the default', () => {
+    useProStore.setState({ status: 'yes', lastKnown: true });
+    useSettingsStore.setState({ bellSounds: { ...defaultBellSounds, start: 'church_bell' } });
+    const { unmount } = render(<SettingsScreen />);
+    expect(screen.queryByText(/until Pro is unlocked again/)).toBeNull();
+    unmount();
+
+    useProStore.setState({ status: 'no', lastKnown: false });
+    useSettingsStore.setState({ bellSounds: defaultBellSounds });
     render(<SettingsScreen />);
-    const player = jest.mocked(useAudioPlayer).mock.results[0].value;
-    player.play.mockImplementationOnce(() => {
-      throw new Error('audio session unavailable');
+    expect(screen.queryByText(/until Pro is unlocked again/)).toBeNull();
+  });
+
+  describe('when a preview cannot play', () => {
+    let warn: jest.SpyInstance;
+    beforeEach(() => {
+      warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+    afterEach(() => warn.mockRestore());
+
+    const failNextPlay = () =>
+      jest.mocked(useAudioPlayer).mock.results.at(-1)!.value.play.mockImplementationOnce(() => {
+        throw new Error('audio session unavailable');
+      });
+
+    it('still chooses a free sound', () => {
+      render(<SettingsScreen />);
+      failNextPlay();
+
+      fireEvent.press(screen.getAllByText('Chime')[0]);
+
+      expect(useSettingsStore.getState().bellSounds.start).toBe('chime');
     });
 
-    fireEvent.press(screen.getAllByText('Chime')[0]);
+    it('still opens the Pro screen for a locked sound', () => {
+      useProStore.setState({ status: 'no', lastKnown: false });
+      const push = jest.fn();
+      jest.mocked(useRouter).mockReturnValue({ push } as unknown as ReturnType<typeof useRouter>);
+      render(<SettingsScreen />);
+      failNextPlay();
 
-    expect(useSettingsStore.getState().bellSounds.start).toBe('chime');
+      fireEvent.press(screen.getAllByText('Church Bell')[0]);
+
+      expect(push).toHaveBeenCalledWith('/pro');
+      expect(useSettingsStore.getState().bellSounds.start).toBe('school-bell');
+    });
   });
 
   it('makes each picker’s title a heading', () => {

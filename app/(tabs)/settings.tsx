@@ -29,42 +29,42 @@ function SoundPicker({
   const ringsFallback = !isPro && isProSound(selected);
   return (
     <>
-    <View style={styles.card}>
-      {BELL_SOUND_CATEGORIES.map((category, groupIndex) => (
-        <View key={category.title}>
-          <Text style={[styles.soundGroup, groupIndex > 0 && styles.rowBorderTop]} accessibilityRole="header">
-            {category.title}
-          </Text>
-          {category.sounds.map((id) => {
-            const isSelected = selected === id;
-            const locked = !isPro && isProSound(id);
-            return (
-              <TouchableOpacity
-                key={id}
-                style={[styles.soundRow, styles.rowBorderTop]}
-                onPress={() => onSelect(id)}
-                activeOpacity={0.6}
-                accessibilityRole="button"
-                accessibilityState={{ selected: isSelected }}
-              >
-                <Text style={[styles.soundLabel, locked && styles.lockedSound, isSelected && styles.selectedSound]}>
-                  {BELL_SOUND_LABELS[id]}
-                </Text>
-                <View style={styles.rowContent}>
-                  {locked && <LockBadge />}
-                  {isSelected && <Ionicons name="checkmark-circle" size={22} color={colors.primary} />}
-                </View>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      ))}
-    </View>
-    {ringsFallback && (
-      <Text style={styles.hint}>
-        {BELL_SOUND_LABELS[selected]} rings {BELL_SOUND_LABELS[fallback]} until Pro is unlocked again.
-      </Text>
-    )}
+      <View style={styles.card}>
+        {BELL_SOUND_CATEGORIES.map((category, groupIndex) => (
+          <View key={category.title}>
+            <Text style={[styles.soundGroup, groupIndex > 0 && styles.rowBorderTop]} accessibilityRole="header">
+              {category.title}
+            </Text>
+            {category.sounds.map((id) => {
+              const isSelected = selected === id;
+              const locked = !isPro && isProSound(id);
+              return (
+                <TouchableOpacity
+                  key={id}
+                  style={[styles.soundRow, styles.rowBorderTop]}
+                  onPress={() => onSelect(id)}
+                  activeOpacity={0.6}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isSelected }}
+                >
+                  <Text style={[styles.soundLabel, locked && styles.lockedSound, isSelected && styles.selectedSound]}>
+                    {BELL_SOUND_LABELS[id]}
+                  </Text>
+                  <View style={styles.rowContent}>
+                    {locked && <LockBadge />}
+                    {isSelected && <Ionicons name="checkmark-circle" size={22} color={colors.primary} />}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+      {ringsFallback && (
+        <Text style={[styles.hint, styles.fallbackHint]}>
+          {BELL_SOUND_LABELS[fallback]} rings instead of {BELL_SOUND_LABELS[selected]} until Pro is unlocked again.
+        </Text>
+      )}
     </>
   );
 }
@@ -394,6 +394,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
   },
   lockedSound: {
+    color: colors.textSecondary,
+  },
+  fallbackHint: {
     color: colors.textSecondary,
   },
   soundLabel: {
