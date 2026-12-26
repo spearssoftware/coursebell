@@ -1,4 +1,4 @@
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useRouter } from 'expo-router';
 import { getLocales } from 'expo-localization';
@@ -32,6 +32,16 @@ afterEach(() => {
 });
 
 describe('CalendarScreen', () => {
+  it('sends a free Android user home, since Pro is not offered there', () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    useProStore.setState({ status: 'no', lastKnown: false });
+
+    render(<CalendarScreen />);
+
+    expect(screen.queryByText('Add Date')).toBeNull();
+    expect(screen.UNSAFE_getByType('Redirect' as unknown as React.ComponentType).props.href).toBe('/');
+  });
+
   it('lists upcoming dates soonest first and hides past ones', () => {
     useScheduleStore.setState({
       overrides: [

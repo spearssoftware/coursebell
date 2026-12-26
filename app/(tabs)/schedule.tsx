@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { EmptyState } from '../../src/components/EmptyState';
-import { isProNow, LockBadge, useProGate } from '../../src/components/ProLock';
+import { isProNow, isProOffered, LockBadge, useProGate } from '../../src/components/ProLock';
 import { DayTypeNameModal } from '../../src/components/DayTypeNameModal';
 import { formatTimeDisplay } from '../../src/lib/time-utils';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
@@ -98,63 +98,69 @@ export default function ScheduleScreen() {
         );
       })}
 
-      <View style={[styles.listCard, styles.calendarRow]}>
-        <TouchableOpacity
-          style={[styles.listRow, styles.lastRow]}
-          // A refunded user still sees their dates, read-only.
-          onPress={() => (overrides.length > 0 ? router.push('/calendar') : requirePro(() => router.push('/calendar')))}
-          activeOpacity={0.6}
-        >
-          <View style={styles.dayInfo}>
-            <Ionicons name="calendar-outline" size={20} color={isPro ? colors.primary : colors.textTertiary} />
-            <Text style={[styles.addRowLabel, !isPro && styles.lockedText]}>Calendar</Text>
-          </View>
-          <View style={styles.headerRight}>
-            {!isPro && <LockBadge />}
-            <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
-          </View>
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Day Types</Text>
-        {!isPro && <LockBadge />}
-      </View>
-      <View style={styles.listCard}>
-        {dayTypes.map((dayType) => (
+      {(isPro || isProOffered()) && (
+        <View style={[styles.listCard, styles.calendarRow]}>
           <TouchableOpacity
-            key={dayType.id}
-            style={styles.listRow}
-            onPress={() => requirePro(() => router.push(`/day-type/${dayType.id}`))}
+            style={[styles.listRow, styles.lastRow]}
+            // A refunded user still sees their dates, read-only.
+            onPress={() => (overrides.length > 0 ? router.push('/calendar') : requirePro(() => router.push('/calendar')))}
             activeOpacity={0.6}
           >
-            <Text style={[styles.listRowLabel, !isPro && styles.lockedText]} numberOfLines={1}>
-              {dayType.name}
-            </Text>
+            <View style={styles.dayInfo}>
+              <Ionicons name="calendar-outline" size={20} color={isPro ? colors.primary : colors.textTertiary} />
+              <Text style={[styles.addRowLabel, !isPro && styles.lockedText]}>Calendar</Text>
+            </View>
             <View style={styles.headerRight}>
-              {isPro ? (
-                <Text style={styles.periodCount}>
-                  {dayType.periods.length} {dayType.periods.length === 1 ? 'period' : 'periods'}
-                </Text>
-              ) : (
-                <LockBadge />
-              )}
+              {!isPro && <LockBadge />}
               <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
             </View>
           </TouchableOpacity>
-        ))}
-        <TouchableOpacity
-          style={[styles.listRow, styles.lastRow]}
-          onPress={() => requirePro(() => setShowAddDayType(true))}
-          activeOpacity={0.6}
-        >
-          <View style={styles.dayInfo}>
-            <Ionicons name="add-circle-outline" size={20} color={isPro ? colors.primary : colors.textTertiary} />
-            <Text style={[styles.addRowLabel, !isPro && styles.lockedText]}>Add Day Type</Text>
+        </View>
+      )}
+
+      {(isPro || isProOffered()) && (
+        <>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Day Types</Text>
+            {!isPro && <LockBadge />}
           </View>
-          {!isPro && <LockBadge />}
-        </TouchableOpacity>
-      </View>
+          <View style={styles.listCard}>
+            {dayTypes.map((dayType) => (
+              <TouchableOpacity
+                key={dayType.id}
+                style={styles.listRow}
+                onPress={() => requirePro(() => router.push(`/day-type/${dayType.id}`))}
+                activeOpacity={0.6}
+              >
+                <Text style={[styles.listRowLabel, !isPro && styles.lockedText]} numberOfLines={1}>
+                  {dayType.name}
+                </Text>
+                <View style={styles.headerRight}>
+                  {isPro ? (
+                    <Text style={styles.periodCount}>
+                      {dayType.periods.length} {dayType.periods.length === 1 ? 'period' : 'periods'}
+                    </Text>
+                  ) : (
+                    <LockBadge />
+                  )}
+                  <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+                </View>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity
+              style={[styles.listRow, styles.lastRow]}
+              onPress={() => requirePro(() => setShowAddDayType(true))}
+              activeOpacity={0.6}
+            >
+              <View style={styles.dayInfo}>
+                <Ionicons name="add-circle-outline" size={20} color={isPro ? colors.primary : colors.textTertiary} />
+                <Text style={[styles.addRowLabel, !isPro && styles.lockedText]}>Add Day Type</Text>
+              </View>
+              {!isPro && <LockBadge />}
+            </TouchableOpacity>
+          </View>
+        </>
+      )}
 
       <DayTypeNameModal
         visible={showAddDayType}

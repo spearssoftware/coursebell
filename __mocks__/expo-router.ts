@@ -20,6 +20,7 @@ export const router = {
 };
 
 export const Link = 'Link';
+export const Redirect = 'Redirect';
 export const Stack = {
   Screen: 'Screen',
 };
