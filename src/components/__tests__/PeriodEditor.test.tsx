@@ -156,16 +156,17 @@ describe('PeriodEditor — Pro user', () => {
     ]);
   });
 
-  it('picks a sound from all twelve, plays it, and goes back to Default', () => {
+  it('picks a sound from all thirty, grouped, plays it, and goes back to Default', () => {
     const player = jest.mocked(useAudioPlayer)(null);
     renderEditor();
 
     fireEvent.press(screen.getByLabelText('Sound: Default'));
     const options = screen.getAllByRole('button').filter((b) => b.props.accessibilityState?.selected !== undefined);
-    // Default, the twelve sounds, and the nine colour choices behind the modal.
+    // Default, the thirty sounds, and the nine colour choices behind the modal.
     expect(screen.getByText('School Bell')).toBeTruthy();
-    expect(screen.getByText('8-Bit')).toBeTruthy();
-    expect(options.length).toBe(1 + 12 + 9);
+    expect(screen.getByText('Boing')).toBeTruthy();
+    expect(screen.getAllByRole('header').map((h) => h.props.children)).toEqual(['Bells', 'Chimes', 'Alarms', 'Fun']);
+    expect(options.length).toBe(1 + 30 + 9);
 
     fireEvent.press(screen.getByText('Whistle'));
     expect(onUpdate).toHaveBeenLastCalledWith('p-1', { soundOverride: 'whistle' });

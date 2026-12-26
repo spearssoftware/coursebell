@@ -1,6 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 import { useAudioPlayer } from 'expo-audio';
+import { useRouter } from 'expo-router';
 import { useSettingsStore } from '../../../src/store/settings-store';
 import { useProStore } from '../../../src/store/pro-store';
 
@@ -94,6 +95,59 @@ describe('SettingsScreen', () => {
 
     expect(player.replace).toHaveBeenCalledTimes(2);
     expect(player.play).toHaveBeenCalledTimes(2);
+  });
+
+  it('groups the thirty sounds under four headings in each picker', () => {
+    render(<SettingsScreen />);
+
+    for (const heading of ['Bells', 'Chimes', 'Alarms', 'Fun']) {
+      expect(screen.getAllByText(heading)).toHaveLength(3);
+    }
+    expect(screen.getAllByText('Church Bell')).toHaveLength(3);
+    expect(screen.getAllByText('Boing')).toHaveLength(3);
+  });
+
+  it('locks the eighteen Pro sounds for a free user (AC 13)', () => {
+    useProStore.setState({ status: 'no', lastKnown: false });
+
+    render(<SettingsScreen />);
+
+    expect(screen.getAllByText('lock-closed')).toHaveLength(18 * 3);
+  });
+
+  it('plays a locked sound, then opens the Pro screen without choosing it', () => {
+    useProStore.setState({ status: 'no', lastKnown: false });
+    const push = jest.fn();
+    jest.mocked(useRouter).mockReturnValue({ push } as unknown as ReturnType<typeof useRouter>);
+    render(<SettingsScreen />);
+    const player = jest.mocked(useAudioPlayer).mock.results[0].value;
+    player.play.mockClear();
+
+    fireEvent.press(screen.getAllByText('Church Bell')[0]);
+
+    expect(player.play).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledWith('/pro');
+    expect(useSettingsStore.getState().bellSounds.start).toBe('school-bell');
+  });
+
+  it('lets a Pro user choose a Pro sound, with nothing locked', () => {
+    useProStore.setState({ status: 'yes', lastKnown: true });
+    render(<SettingsScreen />);
+
+    expect(screen.queryAllByText('lock-closed')).toHaveLength(0);
+    fireEvent.press(screen.getAllByText('Church Bell')[0]);
+
+    expect(useSettingsStore.getState().bellSounds.start).toBe('church_bell');
+  });
+
+  it('keeps a refunded user’s Pro choice selected but locked', () => {
+    useProStore.setState({ status: 'no', lastKnown: false });
+    useSettingsStore.setState({ bellSounds: { ...defaultBellSounds, start: 'church_bell' } });
+
+    render(<SettingsScreen />);
+
+    expect(useSettingsStore.getState().bellSounds.start).toBe('church_bell');
+    expect(screen.getAllByText('checkmark-circle')).toHaveLength(3);
   });
 
   it('shows the holiday data licence under Acknowledgements', () => {

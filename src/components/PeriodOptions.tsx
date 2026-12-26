@@ -6,7 +6,7 @@ import { isProNow, LockBadge, useProGate } from './ProLock';
 import { SOUND_ASSETS } from '../lib/sound-catalog';
 import { extraWarningMinutesOf, MAX_EXTRA_WARNING } from '../lib/time-utils';
 import { colors, spacing, borderRadius, fontSize, periodColours, PERIOD_COLOUR_NAMES } from '../theme';
-import { BELL_SOUND_IDS, BELL_SOUND_LABELS, PERIOD_COLOURS, isBellSound } from '../types';
+import { BELL_SOUND_CATEGORIES, BELL_SOUND_LABELS, PERIOD_COLOURS, isBellSound } from '../types';
 import type { BellSound, Period, PeriodColour } from '../types';
 
 interface PeriodOptionsProps {
@@ -173,10 +173,18 @@ function SoundPickerModal({
     player.play();
   };
 
-  const options: Array<{ id: BellSound | undefined; label: string }> = [
-    { id: undefined, label: 'Default' },
-    ...BELL_SOUND_IDS.map((id) => ({ id, label: BELL_SOUND_LABELS[id] })),
-  ];
+  const option = (id: BellSound | undefined, label: string) => (
+    <TouchableOpacity
+      key={id ?? 'default'}
+      style={styles.soundOption}
+      onPress={() => choose(id)}
+      accessibilityRole="button"
+      accessibilityState={{ selected: selected === id }}
+    >
+      <Text style={[styles.soundLabel, selected === id && styles.selectedSound]}>{label}</Text>
+      {selected === id && <Ionicons name="checkmark-circle" size={22} color={colors.primary} />}
+    </TouchableOpacity>
+  );
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
@@ -193,17 +201,14 @@ function SoundPickerModal({
           <Text style={styles.modalTitle}>Sound</Text>
           <Text style={styles.modalHint}>Every bell of this period uses it. Default uses the Settings sounds.</Text>
           <ScrollView bounces={false}>
-            {options.map(({ id, label }) => (
-              <TouchableOpacity
-                key={id ?? 'default'}
-                style={styles.soundOption}
-                onPress={() => choose(id)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: selected === id }}
-              >
-                <Text style={[styles.soundLabel, selected === id && styles.selectedSound]}>{label}</Text>
-                {selected === id && <Ionicons name="checkmark-circle" size={22} color={colors.primary} />}
-              </TouchableOpacity>
+            {option(undefined, 'Default')}
+            {BELL_SOUND_CATEGORIES.map((category) => (
+              <View key={category.title}>
+                <Text style={styles.soundGroup} accessibilityRole="header">
+                  {category.title}
+                </Text>
+                {category.sounds.map((id) => option(id, BELL_SOUND_LABELS[id]))}
+              </View>
             ))}
           </ScrollView>
           <TouchableOpacity style={styles.doneButton} onPress={onClose} accessibilityRole="button">
@@ -323,6 +328,15 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm + 2,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
+  },
+  soundGroup: {
+    fontSize: fontSize.xs,
+    fontWeight: '600',
+    color: colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xs,
   },
   soundLabel: {
     fontSize: fontSize.md,

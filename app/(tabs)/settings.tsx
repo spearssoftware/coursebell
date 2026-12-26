@@ -10,39 +10,49 @@ import { requestNotificationPermissions } from '../../src/lib/bell-engine';
 import { HOLIDAYS_NOTICE } from '../../src/lib/acknowledgements';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
 import { SOUND_ASSETS } from '../../src/lib/sound-catalog';
-import { BELL_SOUND_IDS, BELL_SOUND_LABELS } from '../../src/types';
+import { isProNow, LockBadge } from '../../src/components/ProLock';
+import { BELL_SOUND_CATEGORIES, BELL_SOUND_LABELS, isProSound } from '../../src/types';
 import type { BellSound, BellSounds } from '../../src/types';
-
-const BELL_SOUNDS = BELL_SOUND_IDS.map((id) => ({ id, label: BELL_SOUND_LABELS[id] }));
 
 function SoundPicker({
   selected,
+  isPro,
   onSelect,
 }: {
   selected: BellSound;
+  isPro: boolean;
   onSelect: (id: BellSound) => void;
 }) {
   return (
     <View style={styles.card}>
-      {BELL_SOUNDS.map((sound, index) => (
-        <TouchableOpacity
-          key={sound.id}
-          style={[styles.soundRow, index < BELL_SOUNDS.length - 1 && styles.soundRowBorder]}
-          onPress={() => onSelect(sound.id)}
-          activeOpacity={0.6}
-        >
-          <Text
-            style={[
-              styles.soundLabel,
-              selected === sound.id && styles.selectedSound,
-            ]}
-          >
-            {sound.label}
+      {BELL_SOUND_CATEGORIES.map((category, groupIndex) => (
+        <View key={category.title}>
+          <Text style={[styles.soundGroup, groupIndex > 0 && styles.rowBorderTop]} accessibilityRole="header">
+            {category.title}
           </Text>
-          {selected === sound.id && (
-            <Ionicons name="checkmark-circle" size={22} color={colors.primary} />
-          )}
-        </TouchableOpacity>
+          {category.sounds.map((id) => {
+            const isSelected = selected === id;
+            const locked = !isPro && isProSound(id);
+            return (
+              <TouchableOpacity
+                key={id}
+                style={[styles.soundRow, styles.rowBorderTop]}
+                onPress={() => onSelect(id)}
+                activeOpacity={0.6}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
+              >
+                <Text style={[styles.soundLabel, locked && styles.lockedSound, isSelected && styles.selectedSound]}>
+                  {BELL_SOUND_LABELS[id]}
+                </Text>
+                <View style={styles.rowContent}>
+                  {locked && <LockBadge />}
+                  {isSelected && <Ionicons name="checkmark-circle" size={22} color={colors.primary} />}
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
       ))}
     </View>
   );
@@ -69,10 +79,15 @@ export default function SettingsScreen() {
     player.play();
   }, [player]);
 
+  // A locked sound still plays, then opens the Pro screen instead of being chosen.
   const handleSelectSound = useCallback((bellType: keyof BellSounds, id: BellSound) => {
-    setBellSound(bellType, id);
     previewSound(id);
-  }, [setBellSound, previewSound]);
+    if (isProSound(id) && !isProNow()) {
+      router.push('/pro');
+      return;
+    }
+    setBellSound(bellType, id);
+  }, [setBellSound, previewSound, router]);
 
   const handleToggleNotifications = async (value: boolean) => {
     if (value) {
@@ -200,6 +215,7 @@ export default function SettingsScreen() {
         <Text style={styles.sectionTitle}>Period Start Sound</Text>
         <SoundPicker
           selected={bellSounds.start}
+          isPro={isPro}
           onSelect={(id) => handleSelectSound('start', id)}
         />
       </View>
@@ -208,6 +224,7 @@ export default function SettingsScreen() {
         <Text style={styles.sectionTitle}>Warning Sound</Text>
         <SoundPicker
           selected={bellSounds.warning}
+          isPro={isPro}
           onSelect={(id) => handleSelectSound('warning', id)}
         />
       </View>
@@ -216,6 +233,7 @@ export default function SettingsScreen() {
         <Text style={styles.sectionTitle}>Period End Sound</Text>
         <SoundPicker
           selected={bellSounds.end}
+          isPro={isPro}
           onSelect={(id) => handleSelectSound('end', id)}
         />
         <Text style={styles.hint}>
@@ -346,9 +364,18 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
   },
-  soundRowBorder: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
+  soundGroup: {
+    fontSize: fontSize.xs,
+    fontWeight: '600',
+    color: colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
+    paddingHorizontal: spacing.md,
+  },
+  lockedSound: {
+    color: colors.textTertiary,
   },
   soundLabel: {
     fontSize: fontSize.md,
