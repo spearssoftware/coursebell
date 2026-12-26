@@ -70,6 +70,7 @@
       ],
       "expo-background-task",
       "expo-iap",
+      "expo-localization",
       "./plugins/with-scene-lifecycle"
     ]
   }
