@@ -102,6 +102,14 @@ export function endsAfterStart(startTime: string, endTime: string): boolean {
   return isTimeBefore(startTime, endTime);
 }
 
+export const MAX_EXTRA_WARNING = 15;
+
+/** A period's extra warning (Pro) in whole minutes, or undefined when off or not a valid 1–15. */
+export function extraWarningMinutesOf(period: Pick<Period, 'extraWarningMinutes'>): number | undefined {
+  const n = period.extraWarningMinutes;
+  return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= MAX_EXTRA_WARNING ? n : undefined;
+}
+
 // Before this, a bell is almost always an AM/PM slip in the picker (say
 // 1:20 AM for 1:20 PM), which rings in the middle of the night.
 const EARLIEST_LIKELY_BELL = 5 * 60;
@@ -112,7 +120,7 @@ export type PeriodTimeIssue =
 
 /** Valid times that are almost certainly not what the teacher meant. */
 export function periodTimeIssue(
-  period: Pick<Period, 'startTime' | 'endTime' | 'bellAtStart' | 'bellAtEnd' | 'bellBeforeEnd'>,
+  period: Pick<Period, 'startTime' | 'endTime' | 'bellAtStart' | 'bellAtEnd' | 'bellBeforeEnd' | 'extraWarningMinutes'>,
   warningMinutes: number,
 ): PeriodTimeIssue | null {
   const { startTime, endTime } = period;
@@ -122,9 +130,12 @@ export function periodTimeIssue(
   const endMins = toMinutes(endTime);
   // Same rule as the engine: a warning only rings after the period starts.
   const warnMins = endMins - warningMinutes;
+  const extra = extraWarningMinutesOf(period);
+  const extraMins = extra === undefined ? undefined : endMins - extra;
   const ringing = [
     period.bellAtStart && startMins,
     period.bellBeforeEnd && warnMins > startMins && warnMins,
+    extraMins !== undefined && extraMins > startMins && extraMins,
     period.bellAtEnd && endMins,
   ];
   const early = ringing.find((m): m is number => m !== false && m < EARLIEST_LIKELY_BELL);

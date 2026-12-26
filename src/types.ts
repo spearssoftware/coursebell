@@ -63,6 +63,10 @@ export interface DayType {
 /** Weekdays that can use a day type: Monday to Friday. */
 export type ChoiceWeekday = 1 | 2 | 3 | 4 | 5;
 
+export function isBellSound(value: unknown): value is BellSound {
+  return typeof value === 'string' && (BELL_SOUND_IDS as readonly string[]).includes(value);
+}
+
 export function isChoiceWeekday(day: number): day is ChoiceWeekday {
   return Number.isInteger(day) && day >= 1 && day <= 5;
 }

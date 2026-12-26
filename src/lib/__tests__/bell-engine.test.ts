@@ -535,10 +535,20 @@ describe('computeBellTimes — per-period sound (AC 7)', () => {
     expect(bells.find((b) => b.body === 'Period 1 ended · Next starting')).toMatchObject({ bellType: 'start', sound: 'chime' });
   });
 
-  it('rings a merged bell with the Settings start sound when only the ending period has its own', () => {
+  it.each([false, true])('rings a merged bell with the ending period’s sound when only it has one (reversed: %p)', (reversed) => {
+    const pair: Period[] = [
+      { ...periods[0], bellBeforeEnd: false, soundOverride: 'whistle' },
+      { ...periods[0], id: 'next', label: 'Next', startTime: '08:50', endTime: '09:40' },
+    ];
+    const bells = computeBellTimes(reversed ? [pair[1], pair[0]] : pair, 2, now);
+
+    expect(bells.find((b) => b.body === 'Period 1 ended · Next starting')).toMatchObject({ bellType: 'start', sound: 'whistle' });
+  });
+
+  it('rings a merged bell with the Settings sound when neither period has its own', () => {
     const bells = computeBellTimes(
       [
-        { ...periods[0], bellBeforeEnd: false, soundOverride: 'whistle' },
+        { ...periods[0], bellBeforeEnd: false },
         { ...periods[0], id: 'next', label: 'Next', startTime: '08:50', endTime: '09:40' },
       ],
       2,
@@ -546,8 +556,18 @@ describe('computeBellTimes — per-period sound (AC 7)', () => {
     );
 
     const merged = bells.find((b) => b.body === 'Period 1 ended · Next starting');
-    expect(merged?.bellType).toBe('start');
     expect(merged && 'sound' in merged).toBe(false);
+  });
+
+  it.each([false, true])('keeps a sound when two periods end on the same minute (reversed: %p)', (reversed) => {
+    const pair: Period[] = [
+      { ...periods[0], bellAtStart: false, bellBeforeEnd: false },
+      { ...periods[0], id: 'b', label: 'Lab', bellAtStart: false, bellBeforeEnd: false, soundOverride: 'chime' },
+    ];
+    const bells = computeBellTimes(reversed ? [pair[1], pair[0]] : pair, 2, now);
+
+    expect(bells).toHaveLength(1);
+    expect(bells[0]).toMatchObject({ bellType: 'end', sound: 'chime' });
   });
 });
 
@@ -661,5 +681,70 @@ describe('scheduleBellNotifications — per-period options', () => {
       ['2 minutes left in Period 1', 'double-beep.wav'],
       ['Period 1 ended', 'chime.wav'],
     ]);
+  });
+});
+
+describe('computeUpcomingBells — pending limit with extra warnings', () => {
+  // Monday 2026-02-16, before school.
+  const monday = new Date(2026, 1, 16, 6, 0, 0);
+  // `count` back-to-back 40-minute periods from 07:01, each with three bells.
+  const dense = (count: number, extra?: number): Period[] =>
+    Array.from({ length: count }, (_, i) => {
+      const start = 7 * 60 + 1 + i * 40;
+      const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      return {
+        id: `p${i}`, label: `P${i}`, startTime: hhmm(start), endTime: hhmm(start + 39), sortOrder: i,
+        bellAtStart: true, bellAtEnd: true, bellBeforeEnd: true,
+        ...(extra ? { extraWarningMinutes: extra } : {}),
+      };
+    });
+  const week = (p: Period[]): DaySchedule[] =>
+    Array.from({ length: 7 }, (_, i) => ({ dayOfWeek: i, periods: i >= 1 && i <= 5 ? p : [] }));
+  const pro = { dayTypes: [], weekdayChoices: {}, overrides: [], isPro: true };
+  const todays = (bells: ReturnType<typeof computeUpcomingBells>) =>
+    bells.filter((b) => b.triggerDate.getDate() === 16).map((b) => b.body);
+
+  it('books every one of today’s other bells even when extra warnings overflow the limit', () => {
+    const without = computeUpcomingBells(week(dense(21)), 2, monday, null, pro);
+    const withExtras = computeUpcomingBells(week(dense(21, 10)), 2, monday, null, pro);
+    const regular = (bodies: string[]) => bodies.filter((b) => !b.startsWith('10 minutes'));
+
+    // 63 regular bells today; with 21 extra warnings the day needs 84 slots.
+    expect(todays(without)).toHaveLength(63);
+    expect(withExtras).toHaveLength(64);
+    expect(regular(todays(withExtras))).toEqual(todays(without));
+    // The one slot left goes to the soonest extra warning.
+    expect(todays(withExtras).filter((b) => b.startsWith('10 minutes'))).toEqual(['10 minutes left in P0']);
+  });
+
+  it('keeps a regular bell that shares its minute with an extra warning', () => {
+    // P20 ends at 21:00; X's only bell, its extra warning, lands on the same minute.
+    const x: Period = {
+      id: 'x', label: 'X', startTime: '20:00', endTime: '21:10', sortOrder: 99,
+      bellAtStart: false, bellAtEnd: false, bellBeforeEnd: false, extraWarningMinutes: 10,
+    };
+    const bells = computeUpcomingBells(week([...dense(21, 10), x]), 2, monday, null, pro);
+
+    expect(todays(bells)).toContain('10 minutes left in X · P20 ended');
+  });
+
+  it('gives extra warnings the room left after today’s other bells', () => {
+    const bells = computeUpcomingBells(week(dense(18, 10)), 2, monday, null, pro);
+    const today = todays(bells);
+
+    expect(bells).toHaveLength(64);
+    expect(today.filter((b) => !b.startsWith('10 minutes'))).toHaveLength(54);
+    expect(today.filter((b) => b.startsWith('10 minutes'))).toHaveLength(10);
+  });
+
+  it('books the same bells as before for a free user', () => {
+    const days = week(dense(12));
+    const bells = computeUpcomingBells(days, 2, monday);
+
+    expect(bells).toHaveLength(64);
+    expect(todays(bells)).toHaveLength(36);
+    expect(bells.map((b) => b.triggerDate.getTime())).toEqual(
+      [...bells].map((b) => b.triggerDate.getTime()).sort((a, c) => a - c),
+    );
   });
 });

@@ -1,15 +1,15 @@
 import * as Notifications from 'expo-notifications';
-import { dateKey, endsAfterStart, isValidTime, parseTime, toMinutes } from './time-utils';
+import { dateKey, endsAfterStart, extraWarningMinutesOf, isValidTime, parseTime, toMinutes } from './time-utils';
 import { resolveDay } from './day-resolver';
-import { BELL_SOUND_IDS, DEFAULT_BELL_SOUNDS } from '../types';
+import { DEFAULT_BELL_SOUNDS, isBellSound } from '../types';
 import type { BellSound, BellSounds, DateOverride, DaySchedule, DayType, Period, WeekdayChoices } from '../types';
 
 const bellSoundFile = (sound: BellSound): string => `${sound}.wav`;
 
 // Bells are booked days ahead so they still ring when the app isn't opened.
-// A full school day uses ~20 slots, so MAX_PENDING usually binds first and
-// coverage is closer to 3 school days, so callers must keep rebooking to roll
-// the window forward.
+// A full school day uses ~20 slots (more with Pro extra warnings), so
+// MAX_PENDING usually binds first and coverage is closer to 3 school days, so
+// callers must keep rebooking to roll the window forward.
 const DAYS_AHEAD = 7;
 // iOS keeps only the 64 soonest pending local notifications and drops the rest.
 const MAX_PENDING = 64;
@@ -31,19 +31,12 @@ interface BellNotification {
   bellType: BellType;
   /** The period's own sound (Pro); absent means the Settings sound for bellType. */
   sound?: BellSound;
+  /** Only a Pro extra warning rings here, so it gives way under the pending limit. */
+  extraOnly?: true;
 }
 
-const MAX_EXTRA_WARNING = 15;
-
-function periodSound(period: Period): BellSound | undefined {
-  const sound = period.soundOverride;
-  return sound !== undefined && (BELL_SOUND_IDS as readonly string[]).includes(sound) ? sound : undefined;
-}
-
-function extraWarningOf(period: Period): number | undefined {
-  const n = period.extraWarningMinutes;
-  return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= MAX_EXTRA_WARNING ? n : undefined;
-}
+const periodSound = (period: Period): BellSound | undefined =>
+  isBellSound(period.soundOverride) ? period.soundOverride : undefined;
 
 const warningBody = (minutes: number, label: string) =>
   `${minutes} minute${minutes === 1 ? '' : 's'} left in ${label}`;
@@ -78,14 +71,19 @@ export function computeBellTimes(
       }
     }
 
-    const pushWarning = (minutesLeft: number) => {
+    const pushWarning = (minutesLeft: number, extraOnly = false) => {
       const startMins = toMinutes(period.startTime);
       const warnMins = toMinutes(period.endTime) - minutesLeft;
       if (warnMins <= startMins) return;
       const d = new Date(day);
       d.setHours(Math.floor(warnMins / 60), warnMins % 60, 0, 0);
       if (d.getTime() > nowMs) {
-        push({ body: warningBody(minutesLeft, period.label), triggerDate: d, bellType: 'warning' });
+        push({
+          body: warningBody(minutesLeft, period.label),
+          triggerDate: d,
+          bellType: 'warning',
+          ...(extraOnly ? { extraOnly: true as const } : {}),
+        });
       }
     };
 
@@ -93,8 +91,8 @@ export function computeBellTimes(
 
     // The extra warning rings whether or not "warning before end" is on, but
     // not twice on the same minute as the regular warning.
-    const extra = extraWarningOf(period);
-    if (extra !== undefined && !(period.bellBeforeEnd && extra === warningMinutes)) pushWarning(extra);
+    const extra = extraWarningMinutesOf(period);
+    if (extra !== undefined && !(period.bellBeforeEnd && extra === warningMinutes)) pushWarning(extra, true);
 
     // An end at or before the start is an AM/PM slip (see endsAfterStart):
     // keep the start bell rather than book the end one at night. The warning
@@ -127,15 +125,18 @@ function mergeSimultaneousBells(sorted: BellNotification[]): BellNotification[] 
       const [first, second] = BELL_PRIORITY[bell.bellType] > BELL_PRIORITY[prev.bellType]
         ? [bell, prev]
         : [prev, bell];
-      // The kept bell type decides the sound, so a merged end-and-start bell
-      // rings with the starting period's own sound, if it has one.
-      const kept = BELL_PRIORITY[bell.bellType] < BELL_PRIORITY[prev.bellType] ? bell : prev;
+      // The kept bell type picks the sound first, so a merged end-and-start
+      // bell rings the starting period's own sound; failing that, the other
+      // period's own sound, since every bell of a period uses its sound.
+      const [kept, other] = BELL_PRIORITY[bell.bellType] < BELL_PRIORITY[prev.bellType] ? [bell, prev] : [prev, bell];
+      const sound = kept.sound ?? other.sound;
       merged[merged.length - 1] = {
         label: second.label,
         body: `${first.body} · ${second.body}`,
         triggerDate: prev.triggerDate,
         bellType: kept.bellType,
-        ...(kept.sound ? { sound: kept.sound } : {}),
+        ...(sound ? { sound } : {}),
+        ...(prev.extraOnly && bell.extraOnly ? { extraOnly: true as const } : {}),
       };
     } else {
       merged.push(bell);
@@ -173,7 +174,17 @@ export function computeUpcomingBells(
     const { periods } = resolveDay(day, { days, ...context });
     bells.push(...computeBellTimes(periods, warningMinutes, now, day));
   }
-  return bells.slice(0, MAX_PENDING);
+  return withinPendingLimit(bells, dateKey(now));
+}
+
+// Extra warnings must never push one of today's other bells past the limit:
+// today's bells that are not extra-only keep their slots, and everything else
+// fills the rest in time order.
+function withinPendingLimit(bells: BellNotification[], today: string): BellNotification[] {
+  if (bells.length <= MAX_PENDING) return bells;
+  const reserved = (b: BellNotification) => !b.extraOnly && dateKey(b.triggerDate) === today;
+  let room = MAX_PENDING - bells.filter(reserved).length;
+  return bells.filter((b) => reserved(b) || room-- > 0).slice(0, MAX_PENDING);
 }
 
 export interface BellScheduleInput extends Partial<ProScheduleContext> {
