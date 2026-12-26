@@ -107,6 +107,11 @@ export default function TodayScreen() {
         <Text style={styles.dayName}>{DAY_NAMES[today]}</Text>
         <Text style={styles.date}>{dateStr}</Text>
         {resolved.kind === 'day-type' && <Text style={styles.dayTypeName}>{resolved.name}</Text>}
+        {resolved.kind === 'no-school' && (
+          <Text style={styles.dayTypeName}>
+            {resolved.label ? `No school — ${resolved.label}` : 'No school'}
+          </Text>
+        )}
       </View>
 
       {osPermissionDenied && (
@@ -166,6 +171,8 @@ export default function TodayScreen() {
             />
           ))}
         </View>
+      ) : resolved.kind === 'no-school' ? (
+        <EmptyState icon="sunny-outline" title="No bells today" subtitle="Enjoy the day off" />
       ) : (
         <EmptyState
           icon="calendar-outline"

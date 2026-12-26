@@ -235,14 +235,15 @@ describe('addDays', () => {
 
   it('keeps the local time across a DST change, where stepping 24 hours would not', () => {
     // US DST starts 2027-03-14 and ends 2027-11-07; in any zone the date and
-    // the wall-clock time must survive the step.
+    // the wall-clock time must survive the step. Noon exists on every date in
+    // every zone, unlike times near midnight.
     for (const key of ['2027-03-13', '2027-11-06', '2027-03-27', '2027-10-30']) {
       const start = parseDateKey(key);
-      start.setHours(0, 30);
+      start.setHours(12, 30);
       const next = addDays(start, 1);
 
       expect(dateKey(next)).toBe(dateKey(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)));
-      expect([next.getHours(), next.getMinutes()]).toEqual([0, 30]);
+      expect([next.getHours(), next.getMinutes()]).toEqual([12, 30]);
     }
   });
 

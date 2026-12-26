@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useScheduleStore } from '../../../src/store/schedule-store';
 import { useSettingsStore } from '../../../src/store/settings-store';
+import { useProStore } from '../../../src/store/pro-store';
 import type { DateOverride, DaySchedule, DayType, Period } from '../../../src/types';
 
 import DayTypeEditorScreen from '../[id]';
@@ -46,6 +47,7 @@ beforeEach(() => {
   jest.mocked(useRouter).mockReturnValue({ back } as unknown as ReturnType<typeof useRouter>);
   useScheduleStore.setState({ days: week, dayTypes: [early, assembly], weekdayChoices: {}, overrides: [], history: [], isLoaded: true });
   useSettingsStore.setState({ timeBetweenPeriods: 0, warningMinutes: 2, isLoaded: true });
+  useProStore.setState({ status: 'yes', lastKnown: true, isLoaded: true });
 });
 
 describe('DayTypeEditorScreen', () => {
@@ -131,6 +133,27 @@ describe('DayTypeEditorScreen', () => {
     pressHeader('Delete');
 
     expect(alert).toHaveBeenCalledWith('Delete Day Type', 'Delete “Early Release”?', expect.any(Array));
+  });
+
+  it('offers nothing to edit without Pro (a refund, or a stale link)', () => {
+    useProStore.setState({ status: 'no', lastKnown: false });
+    open();
+
+    expect(screen.getByText('Requires CourseBell Pro')).toBeTruthy();
+    expect(screen.queryByText('Add Period')).toBeNull();
+  });
+
+  it('does not delete when Pro was lost while the confirmation was open', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    open();
+    pressHeader('Delete');
+    useProStore.setState({ status: 'no', lastKnown: false });
+
+    await act(async () => {
+      await alert.mock.calls[0][2]!.find((b) => b.text === 'Delete')!.onPress!();
+    });
+
+    expect(dayType('dt-early')).toBeDefined();
   });
 
   it('says when the day type no longer exists', () => {

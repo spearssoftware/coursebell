@@ -35,12 +35,12 @@ export default function ScheduleScreen() {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {WEEKDAYS.map(({ dayOfWeek, name, abbrev }) => {
-        const daySchedule = days.find((d) => d.dayOfWeek === dayOfWeek);
-        const periods = daySchedule?.periods ?? [];
-        const isToday = dayOfWeek === today;
         const usedType = isPro
           ? dayTypes.find((t) => t.id === weekdayChoices[dayOfWeek as keyof typeof weekdayChoices])
           : undefined;
+        // Preview what rings: the day type's periods while the weekday uses one.
+        const periods = usedType?.periods ?? days.find((d) => d.dayOfWeek === dayOfWeek)?.periods ?? [];
+        const isToday = dayOfWeek === today;
 
         return (
           <TouchableOpacity
@@ -87,7 +87,7 @@ export default function ScheduleScreen() {
               <EmptyState
                 icon="calendar-outline"
                 title="No periods"
-                subtitle="Tap to add your first period"
+                subtitle={usedType ? `“${usedType.name}” has no periods` : 'Tap to add your first period'}
               />
             )}
           </TouchableOpacity>

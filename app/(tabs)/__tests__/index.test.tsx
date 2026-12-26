@@ -212,5 +212,21 @@ describe('TodayScreen', () => {
       expect(screen.getByText('Exam Day')).toBeTruthy();
       expect(screen.queryByText('Short Period 1')).toBeNull();
     });
+
+    it.each([
+      ['Thanksgiving Day', 'No school — Thanksgiving Day'],
+      [undefined, 'No school'],
+    ])('shows "No school" with label %s and no periods', (label, text) => {
+      useProStore.setState({ status: 'yes' });
+      useScheduleStore.setState({
+        overrides: [{ date: '2026-02-16', kind: 'no-school', label, source: 'manual' }],
+      });
+
+      render(<TodayScreen />);
+
+      expect(screen.getByText(text)).toBeTruthy();
+      expect(screen.getByText('No bells today')).toBeTruthy();
+      expect(screen.queryByText('No schedule today')).toBeNull();
+    });
   });
 });

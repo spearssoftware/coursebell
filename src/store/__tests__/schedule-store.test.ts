@@ -330,6 +330,21 @@ describe('Pro schedule data', () => {
     expect(useScheduleStore.getState().overrides).toHaveLength(1);
   });
 
+  it('keeps the weekday schedule when a Pro key cannot be read or parsed', async () => {
+    const week = [{ dayOfWeek: 1, periods: [{ id: 'x', label: 'P1', sortOrder: 0, ...PERIOD_BASE }] }];
+    await mockAsyncStorage.setItem('@classhop/days', JSON.stringify(week));
+    await mockAsyncStorage.setItem('@classhop/day-types', '{not json');
+    const realGet = mockAsyncStorage.getItem.getMockImplementation()!;
+    mockAsyncStorage.getItem.mockImplementation((key: string) =>
+      key === '@classhop/date-overrides' ? Promise.reject(new Error('disk')) : realGet(key));
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await useScheduleStore.getState().loadData();
+
+    expect(useScheduleStore.getState()).toMatchObject({ days: week, dayTypes: [], overrides: [], isLoaded: true });
+    mockAsyncStorage.getItem.mockImplementation(realGet);
+  });
+
   it('rejects empty and duplicate day type names, ignoring case and spaces', async () => {
     await useScheduleStore.getState().addDayType('Early Release');
 

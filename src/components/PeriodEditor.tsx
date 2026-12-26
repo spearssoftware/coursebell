@@ -216,20 +216,22 @@ export function PeriodEditor({
         >
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Copy from...</Text>
-            {copySources.map((source) => (
-              <TouchableOpacity
-                key={source.key}
-                style={styles.copyOption}
-                onPress={() => handleCopyFrom(source)}
-              >
-                <Text style={styles.copyOptionText}>{source.name}</Text>
-                <Text style={styles.copyOptionMeta}>
-                  {source.periodCount === 0
-                    ? 'No periods'
-                    : `${source.periodCount} period${source.periodCount === 1 ? '' : 's'}`}
-                </Text>
-              </TouchableOpacity>
-            ))}
+            <ScrollView bounces={false}>
+              {copySources.map((source) => (
+                <TouchableOpacity
+                  key={source.key}
+                  style={styles.copyOption}
+                  onPress={() => handleCopyFrom(source)}
+                >
+                  <Text style={styles.copyOptionText}>{source.name}</Text>
+                  <Text style={styles.copyOptionMeta}>
+                    {source.periodCount === 0
+                      ? 'No periods'
+                      : `${source.periodCount} period${source.periodCount === 1 ? '' : 's'}`}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
           </View>
         </TouchableOpacity>
       </Modal>
@@ -447,6 +449,7 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
   },
   modalContent: {
+    maxHeight: '80%',
     backgroundColor: colors.surface,
     borderRadius: borderRadius.lg,
     padding: spacing.lg,

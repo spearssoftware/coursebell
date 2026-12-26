@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  ScrollView,
   KeyboardAvoidingView,
   Platform,
   Modal,
@@ -131,20 +132,22 @@ export default function DayEditorScreen() {
         >
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>{DAY_NAMES[dayOfWeek]} uses</Text>
-            {[{ id: null, name: 'Its own periods' }, ...dayTypes].map((option) => {
-              const selected = (usedType?.id ?? null) === option.id;
-              return (
-                <TouchableOpacity
-                  key={option.id ?? 'own'}
-                  style={styles.option}
-                  onPress={() => chooseDayType(option.id)}
-                  accessibilityState={{ selected }}
-                >
-                  <Text style={[styles.optionText, selected && styles.optionSelected]}>{option.name}</Text>
-                  {selected && <Ionicons name="checkmark-circle" size={22} color={colors.primary} />}
-                </TouchableOpacity>
-              );
-            })}
+            <ScrollView bounces={false}>
+              {[{ id: null, name: 'Its own periods' }, ...dayTypes].map((option) => {
+                const selected = (usedType?.id ?? null) === option.id;
+                return (
+                  <TouchableOpacity
+                    key={option.id ?? 'own'}
+                    style={styles.option}
+                    onPress={() => chooseDayType(option.id)}
+                    accessibilityState={{ selected }}
+                  >
+                    <Text style={[styles.optionText, selected && styles.optionSelected]}>{option.name}</Text>
+                    {selected && <Ionicons name="checkmark-circle" size={22} color={colors.primary} />}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
           </View>
         </TouchableOpacity>
       </Modal>
@@ -194,6 +197,7 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
   },
   modalContent: {
+    maxHeight: '80%',
     backgroundColor: colors.surface,
     borderRadius: borderRadius.lg,
     padding: spacing.lg,

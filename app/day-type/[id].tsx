@@ -5,6 +5,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { useSettingsStore } from '../../src/store/settings-store';
 import { PeriodEditor, type CopySource } from '../../src/components/PeriodEditor';
+import { useProGate } from '../../src/components/ProLock';
+import { selectIsPro, useProStore } from '../../src/store/pro-store';
 import { DayTypeNameModal } from '../../src/components/DayTypeNameModal';
 import { EmptyState } from '../../src/components/EmptyState';
 import { colors, spacing } from '../../src/theme';
@@ -27,10 +29,25 @@ export default function DayTypeEditorScreen() {
     copyInto,
   } = useScheduleStore();
   const { timeBetweenPeriods, warningMinutes } = useSettingsStore();
+  const { isPro } = useProGate();
   const [showCopyModal, setShowCopyModal] = useState(false);
   const [showRename, setShowRename] = useState(false);
 
   const dayType = dayTypes.find((t) => t.id === id);
+
+  // Reached without Pro (a refund while open, or a stale link): nothing to edit.
+  if (dayType && !isPro) {
+    return (
+      <View style={styles.flex}>
+        <Stack.Screen options={{ headerTitle: dayType.name, headerRight: () => null }} />
+        <EmptyState
+          icon="lock-closed-outline"
+          title="Requires CourseBell Pro"
+          subtitle="Unlock Pro in Settings to edit day types."
+        />
+      </View>
+    );
+  }
 
   if (!dayType) {
     return (
@@ -72,6 +89,7 @@ export default function DayTypeEditorScreen() {
         text: 'Delete',
         style: 'destructive',
         onPress: async () => {
+          if (!selectIsPro(useProStore.getState())) return;
           await deleteDayType(dayType.id);
           router.back();
         },
