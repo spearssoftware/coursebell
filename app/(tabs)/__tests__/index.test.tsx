@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react-native';
+import { Linking, Platform } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useScheduleStore } from '../../../src/store/schedule-store';
 import { useSettingsStore } from '../../../src/store/settings-store';
 import { useProStore } from '../../../src/store/pro-store';
@@ -282,5 +283,57 @@ describe('TodayScreen', () => {
       render(<TodayScreen />);
       expect(screen.queryByLabelText('Colour: Blue')).toBeNull();
     });
+  });
+});
+
+describe('TodayScreen — blocked notifications banner', () => {
+  const Notifications = require('expo-notifications');
+  const mockGetPerms = Notifications.getPermissionsAsync as jest.Mock;
+  const mockRequestPerms = Notifications.requestPermissionsAsync as jest.Mock;
+
+  async function tapBanner(os: 'ios' | 'android', canAskAgain: boolean) {
+    jest.replaceProperty(Platform, 'OS', os);
+    jest.setSystemTime(new Date(2026, 1, 16, 7, 30, 0));
+    setStoreForDay(1, mondayPeriods);
+    useSettingsStore.setState({ notificationsEnabled: true, isLoaded: true });
+    mockGetPerms.mockResolvedValue({ status: 'denied', canAskAgain });
+    mockRequestPerms.mockResolvedValue({ status: 'denied', canAskAgain });
+    const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+
+    render(<TodayScreen />);
+    await act(async () => {});
+    mockRequestPerms.mockClear();
+    openSettings.mockClear();
+    await act(async () => {
+      fireEvent.press(screen.getByText(/Notifications are blocked/));
+    });
+    return openSettings;
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    mockGetPerms.mockResolvedValue({ status: 'granted' });
+    mockRequestPerms.mockResolvedValue({ status: 'granted' });
+  });
+
+  it('asks again on Android while the system will still show its prompt', async () => {
+    const openSettings = await tapBanner('android', true);
+
+    expect(mockRequestPerms).toHaveBeenCalledTimes(1);
+    expect(openSettings).not.toHaveBeenCalled();
+  });
+
+  it('opens system settings on Android once the system has stopped prompting', async () => {
+    const openSettings = await tapBanner('android', false);
+
+    expect(openSettings).toHaveBeenCalledTimes(1);
+    expect(mockRequestPerms).not.toHaveBeenCalled();
+  });
+
+  it('only asks on iOS', async () => {
+    const openSettings = await tapBanner('ios', false);
+
+    expect(mockRequestPerms).toHaveBeenCalledTimes(1);
+    expect(openSettings).not.toHaveBeenCalled();
   });
 });

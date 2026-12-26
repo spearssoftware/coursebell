@@ -1,10 +1,38 @@
+import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { dateKey, endsAfterStart, extraWarningMinutesOf, isValidTime, parseTime, toMinutes } from './time-utils';
 import { resolveDay } from './day-resolver';
-import { DEFAULT_BELL_SOUNDS, isBellSound } from '../types';
+import { BELL_SOUND_LABELS, DEFAULT_BELL_SOUNDS, isBellSound } from '../types';
 import type { BellSound, BellSounds, DateOverride, DaySchedule, DayType, Period, WeekdayChoices } from '../types';
 
-const bellSoundFile = (sound: BellSound): string => `${sound}.wav`;
+// Android resource names can't contain hyphens, so the files use underscores
+// while the ids, which are saved in settings, keep their hyphens.
+export const bellSoundFile = (sound: BellSound): string => `${sound.replace(/-/g, '_')}.wav`;
+
+// Android plays the sound of a notification's channel, not the notification's
+// own, and a channel's sound is fixed once created: one channel per sound.
+const bellChannelId = (sound: BellSound): string => `bell-${sound}`;
+
+async function ensureBellChannels(soundsInUse: Iterable<BellSound>): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  const sounds = new Set(soundsInUse);
+  // allSettled: the pending bells are already cancelled by now, so a channel
+  // that can't be created must not stop the rebooking. A bell booked on a
+  // missing channel still rings, on the library's fallback channel.
+  const results = await Promise.allSettled(
+    [...sounds].map((sound) =>
+      Notifications.setNotificationChannelAsync(bellChannelId(sound), {
+        name: BELL_SOUND_LABELS[sound],
+        importance: Notifications.AndroidImportance.HIGH,
+        sound: bellSoundFile(sound),
+        enableVibrate: true,
+      }),
+    ),
+  );
+  for (const result of results) {
+    if (result.status === 'rejected') console.warn('Failed to create a bell notification channel', result.reason);
+  }
+}
 
 // Bells are booked days ahead so they still ring when the app isn't opened.
 // A full school day uses ~20 slots (more with Pro extra warnings), so
@@ -244,7 +272,15 @@ async function rescheduleBells({
 
   if (!notificationsEnabled) return;
 
-  const hasPermission = await requestNotificationPermissions();
+  // Android opens its permission screen for every request, even one it will
+  // refuse without asking, and that pauses and resumes the app. The scheduler
+  // rebooks on resume, so asking from here loops once the user has said no
+  // (41 launches in 10 seconds on Android 15). Only check there: onboarding,
+  // the Settings switch and the Today banner ask, each from a tap.
+  const hasPermission =
+    Platform.OS === 'android'
+      ? (await Notifications.getPermissionsAsync()).status === 'granted'
+      : await requestNotificationPermissions();
   if (!hasPermission) return;
 
   const bells = computeUpcomingBells(days, warningMinutes, new Date(), mutedDate, {
@@ -253,6 +289,10 @@ async function rescheduleBells({
     overrides,
     isPro,
   });
+  // A period's own sound (Pro) wins over the Settings sound.
+  const soundOf = (bell: BellNotification): BellSound => bell.sound ?? bellSounds[bell.bellType];
+
+  await ensureBellChannels([bellSounds.start, bellSounds.warning, bellSounds.end, ...bells.map(soundOf)]);
 
   // allSettled, not all: a rebuild must not finish while its bookings are still
   // in flight, or the next rebuild's cancel could land before them.
@@ -262,14 +302,14 @@ async function rescheduleBells({
         content: {
           title: '\uD83D\uDD14 School Bell',
           body: bell.body,
-          // A period's own sound (Pro) wins over the Settings sound.
-          sound: bellSoundFile(bell.sound ?? bellSounds[bell.bellType]),
+          sound: bellSoundFile(soundOf(bell)),
           // A bell is useless if a Focus swallows it until after the period ends.
           interruptionLevel: 'timeSensitive',
         },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DATE,
           date: bell.triggerDate,
+          channelId: Platform.OS === 'android' ? bellChannelId(soundOf(bell)) : undefined,
         },
       }),
     ),

@@ -130,7 +130,7 @@ export default function DayEditorScreen() {
         header={header}
       />
 
-      <Modal visible={showUsesModal} transparent animationType="fade">
+      <Modal visible={showUsesModal} transparent animationType="fade" onRequestClose={() => setShowUsesModal(false)}>
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
