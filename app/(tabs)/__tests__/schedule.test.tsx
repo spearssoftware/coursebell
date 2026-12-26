@@ -1,6 +1,8 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { useRouter } from 'expo-router';
 import { useScheduleStore } from '../../../src/store/schedule-store';
-import type { DaySchedule } from '../../../src/types';
+import { useProStore } from '../../../src/store/pro-store';
+import type { DaySchedule, DayType } from '../../../src/types';
 
 import ScheduleScreen from '../schedule';
 
@@ -19,11 +21,31 @@ const daysWithPeriods: DaySchedule[] = Array.from({ length: 7 }, (_, i) => ({
         : [],
 }));
 
+const push = jest.fn();
+const initialPro = useProStore.getState();
+const earlyRelease: DayType = {
+  id: 'dt-early',
+  name: 'Early Release',
+  periods: [
+    { id: 'e-1', label: 'Period 1', startTime: '08:00', endTime: '08:30', sortOrder: 0, bellAtStart: true, bellAtEnd: true, bellBeforeEnd: false },
+  ],
+};
+
+beforeEach(() => {
+  push.mockClear();
+  jest.mocked(useRouter).mockReturnValue({ push } as unknown as ReturnType<typeof useRouter>);
+  useScheduleStore.setState({ isLoaded: true });
+});
+
 afterEach(() => {
   useScheduleStore.setState({
     days: Array.from({ length: 7 }, (_, i) => ({ dayOfWeek: i, periods: [] })),
+    dayTypes: [],
+    weekdayChoices: {},
+    overrides: [],
     isLoaded: true,
   });
+  useProStore.setState(initialPro, true);
 });
 
 describe('ScheduleScreen', () => {
@@ -65,5 +87,74 @@ describe('ScheduleScreen', () => {
 
     const emptyTexts = screen.getAllByText(/No periods/);
     expect(emptyTexts.length).toBe(3);
+  });
+
+  describe('Day Types section', () => {
+    it('is locked for a free user and opens the Pro screen (AC 13)', () => {
+      useProStore.setState({ status: 'no', lastKnown: false });
+
+      render(<ScheduleScreen />);
+
+      expect(screen.getByText('Day Types')).toBeTruthy();
+      expect(screen.getAllByText('lock-closed').length).toBeGreaterThan(0);
+      fireEvent.press(screen.getByText('Add Day Type'));
+      expect(push).toHaveBeenCalledWith('/pro');
+      expect(screen.queryByText('New Day Type')).toBeNull();
+    });
+
+    it('still lists a refunded user’s day types by name, locked', () => {
+      useProStore.setState({ status: 'no', lastKnown: false });
+      useScheduleStore.setState({ dayTypes: [earlyRelease], weekdayChoices: { 1: 'dt-early' } });
+
+      render(<ScheduleScreen />);
+
+      expect(screen.getByText('Early Release')).toBeTruthy();
+      expect(screen.getAllByText('lock-closed')).toHaveLength(3);
+      expect(screen.queryByText('Uses “Early Release”')).toBeNull();
+      fireEvent.press(screen.getByText('Early Release'));
+      expect(push).toHaveBeenCalledWith('/pro');
+    });
+
+    it('lists day types for Pro and opens their editor, with no locks (AC 13)', () => {
+      useProStore.setState({ status: 'yes', lastKnown: true });
+      useScheduleStore.setState({ dayTypes: [earlyRelease], weekdayChoices: { 1: 'dt-early' } });
+
+      render(<ScheduleScreen />);
+
+      expect(screen.queryByText('lock-closed')).toBeNull();
+      expect(screen.getByText('Uses “Early Release”')).toBeTruthy();
+      fireEvent.press(screen.getByText('Early Release'));
+      expect(push).toHaveBeenCalledWith('/day-type/dt-early');
+    });
+
+    it('adds a day type by name and opens it', async () => {
+      useProStore.setState({ status: 'yes', lastKnown: true });
+
+      render(<ScheduleScreen />);
+      fireEvent.press(screen.getByText('Add Day Type'));
+      fireEvent.changeText(screen.getByLabelText('Day type name'), '  Assembly ');
+      fireEvent.press(screen.getByText('Save'));
+
+      await waitFor(() => expect(useScheduleStore.getState().dayTypes.map((t) => t.name)).toEqual(['Assembly']));
+      const id = useScheduleStore.getState().dayTypes[0].id;
+      expect(push).toHaveBeenCalledWith(`/day-type/${id}`);
+    });
+
+    it('refuses a duplicate name and disables Save while the name is empty', () => {
+      useProStore.setState({ status: 'yes', lastKnown: true });
+      useScheduleStore.setState({ dayTypes: [earlyRelease] });
+
+      render(<ScheduleScreen />);
+      fireEvent.press(screen.getByText('Add Day Type'));
+      fireEvent.changeText(screen.getByLabelText('Day type name'), '   ');
+      fireEvent.press(screen.getByText('Save'));
+      expect(useScheduleStore.getState().dayTypes).toHaveLength(1);
+
+      fireEvent.changeText(screen.getByLabelText('Day type name'), ' early release ');
+      fireEvent.press(screen.getByText('Save'));
+
+      expect(screen.getByText('A day type with that name already exists.')).toBeTruthy();
+      expect(useScheduleStore.getState().dayTypes).toHaveLength(1);
+    });
   });
 });
