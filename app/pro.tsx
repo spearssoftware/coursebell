@@ -74,7 +74,8 @@ export default function ProScreen() {
     setBusy(true);
     const result = await buyPro();
     setBusy(false);
-    if (result === 'purchased') {
+    // An Ask to Buy approval can arrive while a retry's sheet is open.
+    if (result === 'purchased' || selectIsPro(useProStore.getState())) {
       setMessage('purchased');
     } else if (result === 'pending') {
       setMessage(null);

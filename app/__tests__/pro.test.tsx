@@ -114,6 +114,19 @@ describe('ProScreen', () => {
     await waitFor(() => expect(mockBuy).toHaveBeenCalledTimes(2));
   });
 
+  it('thanks the buyer when an approval arrives while a retry is cancelled', async () => {
+    useProStore.setState({ pending: true });
+    mockBuy.mockImplementation(async () => {
+      await useProStore.getState().setStatus('yes');
+      return 'cancelled';
+    });
+    await renderLoaded();
+
+    fireEvent.press(screen.getByText('Unlock Pro — $4.99'));
+
+    expect(await screen.findByText('Pro unlocked. Thank you!')).toBeTruthy();
+  });
+
   it('disables the button when the store is unavailable', async () => {
     mockPrice.mockResolvedValue(null);
     render(<ProScreen />);
