@@ -165,8 +165,9 @@ describe('ScheduleScreen', () => {
       act(() => useProStore.setState({ status: 'no', lastKnown: false }));
 
       expect(screen.queryByLabelText('Day type name')).toBeNull();
-      expect(useScheduleStore.getState().dayTypes).toEqual([]);
-      expect(push).not.toHaveBeenCalled();
+
+      act(() => useProStore.setState({ status: 'yes', lastKnown: true }));
+      expect(screen.queryByLabelText('Day type name')).toBeNull();
     });
 
     it('refuses a duplicate name and disables Save while the name is empty', () => {

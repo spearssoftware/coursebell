@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -22,6 +22,10 @@ export default function ScheduleScreen() {
   const router = useRouter();
   const { isPro, requirePro } = useProGate();
   const [showAddDayType, setShowAddDayType] = useState(false);
+  // A refund while the sheet is open closes it, so it cannot reopen when Pro returns.
+  useEffect(() => {
+    if (!isPro) setShowAddDayType(false);
+  }, [isPro]);
   const today = new Date().getDay();
 
   if (!isLoaded) {
@@ -135,11 +139,14 @@ export default function ScheduleScreen() {
       </View>
 
       <DayTypeNameModal
-        visible={showAddDayType && isPro}
+        visible={showAddDayType}
         title="New Day Type"
         dayTypes={dayTypes}
         onSave={async (name) => {
-          if (!isProNow()) return;
+          if (!isProNow()) {
+            setShowAddDayType(false);
+            return;
+          }
           const id = await addDayType(name);
           setShowAddDayType(false);
           if (id) router.push(`/day-type/${id}`);

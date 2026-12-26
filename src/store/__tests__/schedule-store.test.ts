@@ -362,10 +362,12 @@ describe('Pro schedule data', () => {
       await useScheduleStore.getState().loadData();
       expect(useScheduleStore.getState()).toMatchObject({ dayTypes: [], weekdayChoices: {}, overrides: [] });
 
-      await mockAsyncStorage.setItem('@classhop/day-types', '[null]');
-      await mockAsyncStorage.setItem('@classhop/date-overrides', '[{"date":"2027-01-01"}]');
+      const good = { id: 'dt-a', name: 'A', periods: [] };
+      const override = { date: '2027-01-01', kind: 'no-school', source: 'manual' };
+      await mockAsyncStorage.setItem('@classhop/day-types', JSON.stringify([good, null, { id: 'dt-b', periods: [] }]));
+      await mockAsyncStorage.setItem('@classhop/date-overrides', JSON.stringify([{ date: '2027-01-02' }, override]));
       await useScheduleStore.getState().loadData();
-      expect(useScheduleStore.getState()).toMatchObject({ dayTypes: [], overrides: [] });
+      expect(useScheduleStore.getState()).toMatchObject({ dayTypes: [good], overrides: [override] });
     } finally {
       warn.mockRestore();
     }
