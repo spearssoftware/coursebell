@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
+import { bellSoundFile } from '../bell-engine';
 import { BELL_SOUND_IDS } from '../../types';
 
 const ROOT = join(__dirname, '..', '..', '..');
@@ -7,7 +8,7 @@ const ROOT = join(__dirname, '..', '..', '..');
 describe('sound assets', () => {
   it('has a bundled wav for every sound id', () => {
     for (const id of BELL_SOUND_IDS) {
-      expect({ id, exists: existsSync(join(ROOT, 'assets', 'sounds', `${id}.wav`)) }).toEqual({ id, exists: true });
+      expect({ id, exists: existsSync(join(ROOT, 'assets', 'sounds', bellSoundFile(id))) }).toEqual({ id, exists: true });
     }
   });
 
@@ -19,7 +20,7 @@ describe('sound assets', () => {
       (p): p is [string, { sounds?: string[] }] => Array.isArray(p) && p[0] === 'expo-notifications',
     );
     const registered = [...(plugin?.[1].sounds ?? [])].sort();
-    const expected = BELL_SOUND_IDS.map((id) => `./assets/sounds/${id}.wav`).sort();
+    const expected = BELL_SOUND_IDS.map((id) => `./assets/sounds/${bellSoundFile(id)}`).sort();
     expect(registered).toEqual(expected);
   });
 });
