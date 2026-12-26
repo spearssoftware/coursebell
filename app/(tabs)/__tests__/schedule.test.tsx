@@ -109,7 +109,7 @@ describe('ScheduleScreen', () => {
       render(<ScheduleScreen />);
 
       expect(screen.getByText('Early Release')).toBeTruthy();
-      expect(screen.getAllByText('lock-closed')).toHaveLength(3);
+      expect(screen.getAllByText('lock-closed')).toHaveLength(4);
       expect(screen.queryByText('Uses “Early Release”')).toBeNull();
       fireEvent.press(screen.getByText('Early Release'));
       expect(push).toHaveBeenCalledWith('/pro');
@@ -155,6 +155,39 @@ describe('ScheduleScreen', () => {
 
       expect(screen.getByText('A day type with that name already exists.')).toBeTruthy();
       expect(useScheduleStore.getState().dayTypes).toHaveLength(1);
+    });
+  });
+
+  describe('Calendar row', () => {
+    const override = { date: '2027-03-01', kind: 'no-school' as const, source: 'manual' as const };
+
+    it('opens the Pro screen for a free user with no dates (AC 13)', () => {
+      useProStore.setState({ status: 'no', lastKnown: false });
+      render(<ScheduleScreen />);
+
+      fireEvent.press(screen.getByText('Calendar'));
+
+      expect(push).toHaveBeenCalledWith('/pro');
+    });
+
+    it('opens the read-only calendar for a refunded user who has dates', () => {
+      useProStore.setState({ status: 'no', lastKnown: false });
+      useScheduleStore.setState({ overrides: [override] });
+      render(<ScheduleScreen />);
+
+      fireEvent.press(screen.getByText('Calendar'));
+
+      expect(push).toHaveBeenCalledWith('/calendar');
+    });
+
+    it('opens the calendar for Pro, unlocked', () => {
+      useProStore.setState({ status: 'yes', lastKnown: true });
+      render(<ScheduleScreen />);
+
+      fireEvent.press(screen.getByText('Calendar'));
+
+      expect(push).toHaveBeenCalledWith('/calendar');
+      expect(screen.queryByText('lock-closed')).toBeNull();
     });
   });
 });

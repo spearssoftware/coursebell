@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react-native';
+import { Alert } from 'react-native';
 import { useAudioPlayer } from 'expo-audio';
 import { useSettingsStore } from '../../../src/store/settings-store';
 import { useProStore } from '../../../src/store/pro-store';
@@ -93,6 +94,16 @@ describe('SettingsScreen', () => {
 
     expect(player.replace).toHaveBeenCalledTimes(2);
     expect(player.play).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the holiday data licence under Acknowledgements', () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    render(<SettingsScreen />);
+
+    fireEvent.press(screen.getByText('Acknowledgements'));
+
+    expect(alert).toHaveBeenCalledWith('Acknowledgements', expect.stringContaining('Permission is hereby granted, free of charge'));
+    alert.mockRestore();
   });
 
   it('shows app version', () => {

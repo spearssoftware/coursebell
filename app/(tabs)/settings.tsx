@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router';
 import { useSettingsStore } from '../../src/store/settings-store';
 import { selectIsPro, useProStore } from '../../src/store/pro-store';
 import { requestNotificationPermissions } from '../../src/lib/bell-engine';
+import { HOLIDAYS_NOTICE } from '../../src/lib/acknowledgements';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
 import type { BellSound, BellSounds } from '../../src/types';
 
@@ -272,6 +273,14 @@ export default function SettingsScreen() {
             <Text style={styles.rowLabel}>CourseBell</Text>
             <Text style={styles.versionText}>v{Constants.expoConfig?.version ?? '—'}</Text>
           </View>
+          <TouchableOpacity
+            style={[styles.row, styles.rowBorderTop]}
+            onPress={() => Alert.alert('Acknowledgements', HOLIDAYS_NOTICE)}
+            activeOpacity={0.6}
+          >
+            <Text style={styles.rowLabel}>Acknowledgements</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+          </TouchableOpacity>
         </View>
       </View>
     </ScrollView>
@@ -358,6 +367,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.md,
+  },
+  rowBorderTop: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
   },
   soundRowBorder: {
     borderBottomWidth: StyleSheet.hairlineWidth,

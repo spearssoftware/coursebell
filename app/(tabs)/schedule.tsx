@@ -18,7 +18,7 @@ const WEEKDAYS = [
 ];
 
 export default function ScheduleScreen() {
-  const { days, dayTypes, weekdayChoices, addDayType, isLoaded } = useScheduleStore();
+  const { days, dayTypes, weekdayChoices, overrides, addDayType, isLoaded } = useScheduleStore();
   const router = useRouter();
   const { isPro, requirePro } = useProGate();
   const [showAddDayType, setShowAddDayType] = useState(false);
@@ -93,6 +93,22 @@ export default function ScheduleScreen() {
           </TouchableOpacity>
         );
       })}
+
+      <TouchableOpacity
+        style={[styles.listCard, styles.listRow, styles.lastRow, styles.calendarRow]}
+        // A refunded user still sees their dates, read-only.
+        onPress={() => (overrides.length > 0 ? router.push('/calendar') : requirePro(() => router.push('/calendar')))}
+        activeOpacity={0.6}
+      >
+        <View style={styles.dayInfo}>
+          <Ionicons name="calendar-outline" size={20} color={isPro ? colors.primary : colors.textTertiary} />
+          <Text style={[styles.listRowLabel, !isPro && styles.lockedText]}>Calendar</Text>
+        </View>
+        <View style={styles.headerRight}>
+          {!isPro && <LockBadge />}
+          <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+        </View>
+      </TouchableOpacity>
 
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Day Types</Text>
@@ -272,6 +288,9 @@ const styles = StyleSheet.create({
   },
   lastRow: {
     borderBottomWidth: 0,
+  },
+  calendarRow: {
+    marginTop: spacing.lg,
   },
   listRowLabel: {
     flex: 1,

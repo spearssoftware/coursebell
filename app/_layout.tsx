@@ -150,6 +150,14 @@ export default function RootLayout() {
             }}
           />
           <Stack.Screen
+            name="calendar"
+            options={{
+              presentation: 'card',
+              headerTitle: 'Calendar',
+              headerBackTitle: 'Schedule',
+            }}
+          />
+          <Stack.Screen
             name="day-type/[id]"
             options={{
               presentation: 'card',

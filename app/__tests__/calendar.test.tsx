@@ -1,0 +1,157 @@
+import { Alert } from 'react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { useRouter } from 'expo-router';
+import { getLocales } from 'expo-localization';
+import { useScheduleStore } from '../../src/store/schedule-store';
+import { useProStore } from '../../src/store/pro-store';
+import { datesBetween } from '../../src/components/OverrideEditor';
+import type { DateOverride } from '../../src/types';
+
+import CalendarScreen from '../calendar';
+
+const push = jest.fn();
+const initialPro = useProStore.getState();
+const future = (date: string, extra: Partial<DateOverride> = {}): DateOverride => ({
+  date, kind: 'no-school', source: 'manual', ...extra,
+});
+
+beforeEach(() => {
+  jest.restoreAllMocks();
+  jest.useFakeTimers({ now: new Date(2027, 0, 1, 9, 0), doNotFake: ['nextTick', 'setImmediate'] });
+  push.mockClear();
+  jest.mocked(useRouter).mockReturnValue({ push } as unknown as ReturnType<typeof useRouter>);
+  useScheduleStore.setState({ dayTypes: [{ id: 'dt', name: 'Early Release', periods: [] }], weekdayChoices: {}, overrides: [], history: [], isLoaded: true });
+  useProStore.setState({ ...initialPro, status: 'yes', lastKnown: true, isLoaded: true }, true);
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+describe('CalendarScreen', () => {
+  it('lists upcoming dates soonest first and hides past ones', () => {
+    useScheduleStore.setState({
+      overrides: [
+        future('2026-12-24', { label: 'Past' }),
+        future('2027-03-01', { kind: 'day-type', dayTypeId: 'dt' }),
+        future('2027-11-25', { label: 'Thanksgiving Day', source: 'holiday' }),
+      ],
+    });
+
+    render(<CalendarScreen />);
+
+    expect(screen.queryByText(/Past/)).toBeNull();
+    const details = screen.getAllByText(/Early Release|No school/).map((n) => n.props.children);
+    expect(details).toEqual(['Early Release', 'No school — Thanksgiving Day']);
+  });
+
+  it('adds one date with a day type and a label', async () => {
+    render(<CalendarScreen />);
+
+    fireEvent.press(screen.getByText('Add Date'));
+    fireEvent.press(screen.getAllByText('Early Release').at(-1)!);
+    fireEvent.changeText(screen.getByLabelText('Label'), 'Half day');
+    fireEvent.press(screen.getByText('Save'));
+
+    await waitFor(() => expect(useScheduleStore.getState().overrides).toEqual([
+      { date: '2027-01-01', kind: 'day-type', dayTypeId: 'dt', label: 'Half day', source: 'manual' },
+    ]));
+  });
+
+  it('asks before replacing existing dates in a range', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
+      buttons?.find((b) => b.text === 'Replace')?.onPress?.();
+    });
+    useScheduleStore.setState({ overrides: [future('2027-01-01', { source: 'holiday', label: "New Year's Day" })] });
+    render(<CalendarScreen />);
+
+    fireEvent.press(screen.getByText('Add Date'));
+    fireEvent.press(screen.getByText('Date range'));
+    act(() => {
+      screen.getByTestId('override-end').props.onChange({ nativeEvent: { timestamp: new Date(2027, 0, 3).getTime() } });
+    });
+    fireEvent.press(screen.getByText('Save'));
+
+    expect(alert).toHaveBeenCalledWith('Replace Dates', 'Replace 1 existing date(s)?', expect.any(Array));
+    await waitFor(() => expect(useScheduleStore.getState().overrides.map((o) => [o.date, o.source])).toEqual([
+      ['2027-01-01', 'manual'], ['2027-01-02', 'manual'], ['2027-01-03', 'manual'],
+    ]));
+  });
+
+  it('edits and deletes an entry', async () => {
+    useScheduleStore.setState({ overrides: [future('2027-03-01', { label: 'Staff day' })] });
+    render(<CalendarScreen />);
+
+    fireEvent.press(screen.getByText('No school — Staff day'));
+    fireEvent.press(screen.getByText('Delete'));
+
+    await waitFor(() => expect(useScheduleStore.getState().overrides).toEqual([]));
+  });
+
+  it('preselects the device region and reports the import result', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    render(<CalendarScreen />);
+
+    fireEvent.press(screen.getByText('Add Public Holidays'));
+    expect(screen.getByText('Public holidays only. Add school breaks and teacher workdays yourself.')).toBeTruthy();
+    fireEvent.press(screen.getByText('Add'));
+
+    await waitFor(() => expect(alert).toHaveBeenCalledWith('Public Holidays', expect.stringMatching(/^Added \d+ holidays\. Skipped 0 dates that already had an entry\.$/)));
+    expect(useScheduleStore.getState().overrides).toContainEqual({ date: '2027-11-25', kind: 'no-school', label: 'Thanksgiving Day', source: 'holiday' });
+  });
+
+  it('starts with no country when the device region has no data', () => {
+    jest.mocked(getLocales).mockReturnValueOnce([{ regionCode: 'ZZ' } as ReturnType<typeof getLocales>[number]]);
+    render(<CalendarScreen />);
+
+    fireEvent.press(screen.getByText('Add Public Holidays'));
+    fireEvent.press(screen.getByText('Add'));
+
+    expect(useScheduleStore.getState().overrides).toEqual([]);
+  });
+
+  it('finds a country by search', () => {
+    render(<CalendarScreen />);
+    fireEvent.press(screen.getByText('Add Public Holidays'));
+
+    fireEvent.changeText(screen.getByLabelText('Search countries'), 'zeal');
+
+    expect(screen.getByText('New Zealand')).toBeTruthy();
+    expect(screen.queryByText('United States')).toBeNull();
+  });
+
+  it('removes imported holidays after confirming, keeping hand-made dates', async () => {
+    jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
+      buttons?.find((b) => b.text === 'Remove')?.onPress?.();
+    });
+    useScheduleStore.setState({ overrides: [future('2027-03-01'), future('2027-11-25', { source: 'holiday' })] });
+    render(<CalendarScreen />);
+
+    fireEvent.press(screen.getByText('Remove Imported Holidays'));
+
+    await waitFor(() => expect(useScheduleStore.getState().overrides.map((o) => o.date)).toEqual(['2027-03-01']));
+  });
+
+  it('lists a refunded user’s dates but locks every change', () => {
+    useProStore.setState({ status: 'no', lastKnown: false });
+    useScheduleStore.setState({ overrides: [future('2027-03-01', { label: 'Staff day' }), future('2027-11-25', { source: 'holiday' })] });
+    render(<CalendarScreen />);
+
+    expect(screen.getByText('No school — Staff day')).toBeTruthy();
+    for (const label of ['Add Date', 'Add Public Holidays', 'Remove Imported Holidays', 'No school — Staff day']) {
+      push.mockClear();
+      fireEvent.press(screen.getByText(label));
+      expect(push).toHaveBeenCalledWith('/pro');
+    }
+    expect(screen.queryByText('Edit Date')).toBeNull();
+    expect(screen.getAllByText('lock-closed').length).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe('datesBetween', () => {
+  it('lists each date in a range, across months and DST', () => {
+    expect(datesBetween('2027-03-13', '2027-03-15')).toEqual(['2027-03-13', '2027-03-14', '2027-03-15']);
+    expect(datesBetween('2027-12-31', '2028-01-01')).toEqual(['2027-12-31', '2028-01-01']);
+    expect(datesBetween('2027-01-02', '2027-01-01')).toEqual([]);
+  });
+});
