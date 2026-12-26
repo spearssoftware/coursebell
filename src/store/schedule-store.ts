@@ -96,7 +96,10 @@ async function persistChoices(choices: WeekdayChoices) {
   await AsyncStorage.setItem(WEEKDAY_CHOICES_KEY, JSON.stringify(choices));
 }
 
-/** Writes several keys in one call, so a kill mid-way cannot leave them out of step. */
+/**
+ * Writes several keys in one call. That is atomic on Android; on iOS it only
+ * narrows the window in which a kill can leave the keys out of step.
+ */
 async function persistTogether(values: Partial<ProScheduleData> & { days?: DaySchedule[] }) {
   const keys: Array<[keyof typeof values, string]> = [
     ['days', DAYS_KEY],

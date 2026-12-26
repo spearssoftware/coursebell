@@ -13,7 +13,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { useSettingsStore } from '../../src/store/settings-store';
-import { useProGate } from '../../src/components/ProLock';
+import { isProNow, useProGate } from '../../src/components/ProLock';
 import { PeriodEditor, type CopySource } from '../../src/components/PeriodEditor';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
 import type { ChoiceWeekday } from '../../src/types';
@@ -63,6 +63,7 @@ export default function DayEditorScreen() {
     const sep = key.indexOf(':');
     const kind = key.slice(0, sep);
     const ref = key.slice(sep + 1);
+    if (kind === 'type' && !isProNow()) return;
     copyInto(
       { kind: 'weekday', dayOfWeek },
       kind === 'day' ? { kind: 'weekday', dayOfWeek: Number(ref) } : { kind: 'day-type', id: ref },
@@ -70,7 +71,7 @@ export default function DayEditorScreen() {
   };
 
   const chooseDayType = (dayTypeId: string | null) => {
-    if (isChoiceWeekday(dayOfWeek)) setWeekdayChoice(dayOfWeek, dayTypeId);
+    if (isChoiceWeekday(dayOfWeek) && isProNow()) setWeekdayChoice(dayOfWeek, dayTypeId);
     setShowUsesModal(false);
   };
 

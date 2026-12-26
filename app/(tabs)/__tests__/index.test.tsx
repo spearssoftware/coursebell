@@ -213,6 +213,19 @@ describe('TodayScreen', () => {
       expect(screen.queryByText('Short Period 1')).toBeNull();
     });
 
+    it('says a day type with no periods has no bells', () => {
+      useProStore.setState({ status: 'yes' });
+      useScheduleStore.setState({
+        dayTypes: [{ id: 'exam', name: 'Exam Day', periods: [] }],
+        overrides: [{ date: '2026-02-16', kind: 'day-type', dayTypeId: 'exam', source: 'manual' }],
+      });
+
+      render(<TodayScreen />);
+
+      expect(screen.getByText('“Exam Day” has no periods')).toBeTruthy();
+      expect(screen.queryByText('No schedule today')).toBeNull();
+    });
+
     it.each([
       ['Thanksgiving Day', 'No school — Thanksgiving Day'],
       [undefined, 'No school'],

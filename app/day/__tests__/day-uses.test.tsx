@@ -82,6 +82,18 @@ describe('weekday "Uses" control', () => {
   });
 });
 
+describe('weekday choices after Pro is lost', () => {
+  it('ignores a choice made in a "Uses" list that was open when Pro went away', () => {
+    openDay(1);
+    fireEvent.press(screen.getByText('Uses'));
+    useProStore.setState({ status: 'no', lastKnown: false });
+
+    fireEvent.press(screen.getAllByText('Early Release').at(-1)!);
+
+    expect(useScheduleStore.getState().weekdayChoices).toEqual({});
+  });
+});
+
 describe('weekday "Copy from..."', () => {
   it('offers day types to Pro users and copies one in, returning the weekday to its own periods', async () => {
     jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {

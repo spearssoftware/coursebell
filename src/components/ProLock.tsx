@@ -18,6 +18,14 @@ export function useProGate() {
   return { isPro, requirePro };
 }
 
+/**
+ * Pro status at this moment, for confirmations and pickers that can outlive
+ * a refund arriving while they are open.
+ */
+export function isProNow(): boolean {
+  return selectIsPro(useProStore.getState());
+}
+
 export function LockBadge({ size = 16 }: { size?: number }) {
   return (
     <Ionicons

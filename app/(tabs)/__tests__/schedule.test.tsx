@@ -127,6 +127,19 @@ describe('ScheduleScreen', () => {
       expect(push).toHaveBeenCalledWith('/day-type/dt-early');
     });
 
+    it('previews the day type a weekday uses, not its own periods', () => {
+      useProStore.setState({ status: 'yes', lastKnown: true });
+      useScheduleStore.setState({ days: daysWithPeriods, dayTypes: [earlyRelease], weekdayChoices: { 1: 'dt-early', 3: 'dt-empty' } });
+      useScheduleStore.setState({ dayTypes: [earlyRelease, { id: 'dt-empty', name: 'Empty', periods: [] }] });
+
+      render(<ScheduleScreen />);
+
+      expect(screen.queryByText('Period 2')).toBeNull();
+      expect(screen.queryByText('Assembly')).toBeNull();
+      expect(screen.getByText('“Empty” has no periods')).toBeTruthy();
+      expect(screen.getAllByText('1 period')).toHaveLength(2);
+    });
+
     it('adds a day type by name and opens it', async () => {
       useProStore.setState({ status: 'yes', lastKnown: true });
 

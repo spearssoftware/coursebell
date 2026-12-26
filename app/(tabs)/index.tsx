@@ -173,6 +173,8 @@ export default function TodayScreen() {
         </View>
       ) : resolved.kind === 'no-school' ? (
         <EmptyState icon="sunny-outline" title="No bells today" subtitle="Enjoy the day off" />
+      ) : resolved.kind === 'day-type' ? (
+        <EmptyState icon="calendar-outline" title="No bells today" subtitle={`“${resolved.name}” has no periods`} />
       ) : (
         <EmptyState
           icon="calendar-outline"
