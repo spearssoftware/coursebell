@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { useSettingsStore } from '../../src/store/settings-store';
 import { CountdownTimer } from '../../src/components/CountdownTimer';
-import { computeBellTimes } from '../../src/lib/bell-engine';
+import { computeBellTimes, requestNotificationPermissions } from '../../src/lib/bell-engine';
 import { PeriodRow } from '../../src/components/PeriodRow';
 import { EmptyState } from '../../src/components/EmptyState';
 import { endsAfterStart, getCurrentTime, isTimeBefore, isTimeAfterOrEqual, formatTimeDisplay } from '../../src/lib/time-utils';
@@ -104,7 +104,7 @@ export default function TodayScreen() {
       {osPermissionDenied && (
         <TouchableOpacity
           style={styles.permissionBanner}
-          onPress={() => Notifications.getPermissionsAsync()}
+          onPress={() => requestNotificationPermissions()}
           activeOpacity={0.8}
         >
           <Ionicons name="warning-outline" size={16} color={colors.white} />

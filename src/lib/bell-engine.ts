@@ -15,7 +15,10 @@ const bellChannelId = (sound: BellSound): string => `bell-${sound}`;
 async function ensureBellChannels(bellSounds: BellSounds): Promise<void> {
   if (Platform.OS !== 'android') return;
   const sounds = new Set([bellSounds.start, bellSounds.warning, bellSounds.end]);
-  await Promise.all(
+  // allSettled: the pending bells are already cancelled by now, so a channel
+  // that can't be created must not stop the rebooking. A bell booked on a
+  // missing channel still rings, on the library's fallback channel.
+  const results = await Promise.allSettled(
     [...sounds].map((sound) =>
       Notifications.setNotificationChannelAsync(bellChannelId(sound), {
         name: BELL_SOUND_LABELS[sound],
@@ -25,6 +28,9 @@ async function ensureBellChannels(bellSounds: BellSounds): Promise<void> {
       }),
     ),
   );
+  for (const result of results) {
+    if (result.status === 'rejected') console.warn('Failed to create a bell notification channel', result.reason);
+  }
 }
 
 // Bells are booked days ahead so they still ring when the app isn't opened.
@@ -211,7 +217,15 @@ async function rescheduleBells({
 
   if (!notificationsEnabled) return;
 
-  const hasPermission = await requestNotificationPermissions();
+  // Android opens its permission screen for every request, even one it will
+  // refuse without asking, and that pauses and resumes the app. The scheduler
+  // rebooks on resume, so asking from here loops once the user has said no
+  // (41 launches in 10 seconds on Android 15). Only check there: onboarding,
+  // the Settings switch and the Today banner ask, each from a tap.
+  const hasPermission =
+    Platform.OS === 'android'
+      ? (await Notifications.getPermissionsAsync()).status === 'granted'
+      : await requestNotificationPermissions();
   if (!hasPermission) return;
 
   await ensureBellChannels(bellSounds);

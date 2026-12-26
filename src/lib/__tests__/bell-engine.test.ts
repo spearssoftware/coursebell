@@ -321,6 +321,26 @@ describe('scheduleBellNotifications — Android channels', () => {
     expect(channels).toEqual(['bell-dinner-bell', 'bell-double-beep', 'bell-dinner-bell']);
   });
 
+  it('checks the permission without asking, so a denial cannot loop', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    mockGetPerms.mockResolvedValue({ status: 'denied' });
+
+    await scheduleBellNotifications({ days: makeDays([periods[0]]), warningMinutes: 2, bellSounds });
+
+    expect(mockRequestPerms).not.toHaveBeenCalled();
+    expect(mockSchedule).not.toHaveBeenCalled();
+  });
+
+  it('still books the bells when a channel cannot be created', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockSetChannel.mockRejectedValueOnce(new Error('channel refused'));
+
+    await scheduleBellNotifications({ days: makeDays([periods[0]]), warningMinutes: 2, bellSounds });
+
+    expect(mockSchedule).toHaveBeenCalledTimes(3);
+  });
+
   it('leaves channels alone on iOS', async () => {
     await scheduleBellNotifications({ days: makeDays([periods[0]]), warningMinutes: 2, bellSounds });
 
