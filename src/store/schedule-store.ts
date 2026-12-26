@@ -418,23 +418,25 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
       await persistChoices(weekdayChoices);
     },
 
-    addOverrides: async (dates, entry) => {
-      if (dates.length === 0) return;
+    addOverrides: async (requested, entry) => {
+      const dates = [...new Set(requested)];
+      const wanted = dates.map((date) => toOverride(date, entry));
+      const current = new Map(get().overrides.map((o) => [o.date, o]));
+      if (wanted.every((o) => sameOverride(current.get(o.date), o))) return;
       const replaced = new Set(dates);
       const label = dates.length === 1 ? `Before adding ${dates[0]}` : `Before adding ${dates.length} dates`;
       const history = await takeSnapshot(label, get());
-      const overrides = [
-        ...get().overrides.filter((o) => !replaced.has(o.date)),
-        ...dates.map((date) => toOverride(date, entry)),
-      ].sort(byDate);
+      const overrides = [...get().overrides.filter((o) => !replaced.has(o.date)), ...wanted].sort(byDate);
       set({ overrides, history });
       await persistOverrides(overrides);
     },
 
     updateOverride: async (date, entry) => {
-      if (!get().overrides.some((o) => o.date === date)) return;
+      const existing = get().overrides.find((o) => o.date === date);
+      const updated = toOverride(date, entry);
+      if (!existing || sameOverride(existing, updated)) return;
       const history = await takeSnapshot(`Before editing ${date}`, get());
-      const overrides = get().overrides.map((o) => (o.date === date ? toOverride(date, entry) : o));
+      const overrides = get().overrides.map((o) => (o.date === date ? updated : o));
       set({ overrides, history });
       await persistOverrides(overrides);
     },
@@ -450,25 +452,30 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
     importHolidays: async (country, today) => {
       const from = dateKey(today);
       const yearLater = dateKey(new Date(today.getFullYear() + 1, today.getMonth(), today.getDate()));
-      const through = yearLater <= holidayDataEnds ? yearLater : holidayDataEnds;
-      const taken = new Set(get().overrides.map((o) => o.date));
+      const ends = holidayDataEnds(country);
+      const through = yearLater <= ends ? yearLater : ends;
       const found = holidaysBetween(country, from, through);
-      const fresh = found.filter((h) => !taken.has(h.date));
-      const result: HolidayImportResult = {
-        added: fresh.length,
-        skipped: found.length - fresh.length,
-        ...(through < yearLater ? { dataEnds: holidayDataEnds } : {}),
+      const freshAgainst = (overrides: DateOverride[]) => {
+        const taken = new Set(overrides.map((o) => o.date));
+        return found.filter((h) => !taken.has(h.date));
       };
-      if (fresh.length === 0) return result;
+      const report = (added: number): HolidayImportResult => ({
+        added,
+        skipped: found.length - added,
+        ...(through < yearLater ? { dataEnds: ends } : {}),
+      });
+      if (freshAgainst(get().overrides).length === 0) return report(0);
 
       const history = await takeSnapshot('Before adding public holidays', get());
+      // Recheck after the await, so an overlapping import cannot add a date twice.
+      const fresh = freshAgainst(get().overrides);
       const overrides = [
         ...get().overrides,
         ...fresh.map((h): DateOverride => ({ date: h.date, kind: 'no-school', label: h.name, source: 'holiday' })),
       ].sort(byDate);
       set({ overrides, history });
       await persistOverrides(overrides);
-      return result;
+      return report(fresh.length);
     },
 
     removeImportedHolidays: async () => {
@@ -482,6 +489,16 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
     },
   };
 });
+
+function sameOverride(a: DateOverride | undefined, b: DateOverride): boolean {
+  return (
+    a !== undefined &&
+    a.kind === b.kind &&
+    a.dayTypeId === b.dayTypeId &&
+    (a.label ?? '') === (b.label ?? '') &&
+    a.source === b.source
+  );
+}
 
 function toOverride(date: string, { kind, dayTypeId, label }: OverrideEntry): DateOverride {
   const trimmed = label?.trim();

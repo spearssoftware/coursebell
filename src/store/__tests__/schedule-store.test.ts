@@ -5,6 +5,9 @@ import { decodeSchedule, encodeSchedule } from '../../lib/qr-codec';
 import { parseDateKey } from '../../lib/time-utils';
 import type { DateOverride, Period, ScheduleSnapshot } from '../../types';
 
+// A fixed fixture, so these tests survive the yearly regeneration of the real data.
+jest.mock('../../../assets/holidays.json', () => require('../../lib/__fixtures__/holidays.json'));
+
 const mockAsyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage>;
 
 const PERIOD_BASE = {
@@ -575,6 +578,16 @@ describe('date overrides', () => {
     expect(JSON.parse((await mockAsyncStorage.getItem('@classhop/date-overrides'))!)).toEqual(overrides);
   });
 
+  it('takes no snapshot when an add or edit changes nothing, and stores a repeated date once', async () => {
+    await useScheduleStore.getState().addOverrides(['2027-05-01', '2027-05-01'], { ...noSchool, label: 'May Day' });
+    expect(useScheduleStore.getState().overrides.map((o) => o.date)).toEqual(['2027-05-01']);
+
+    await useScheduleStore.getState().addOverrides(['2027-05-01'], { ...noSchool, label: ' May Day ' });
+    await useScheduleStore.getState().updateOverride('2027-05-01', { ...noSchool, label: 'May Day' });
+
+    expect(useScheduleStore.getState().history).toHaveLength(1);
+  });
+
   it('replaces an imported holiday with a hand-made entry (AC 5)', async () => {
     await useScheduleStore.getState().importHolidays('US', parseDateKey('2027-01-01'));
 
@@ -600,8 +613,8 @@ describe('date overrides', () => {
 
     const { overrides } = useScheduleStore.getState();
     expect(overrides).toContainEqual({ date: '2027-11-25', kind: 'no-school', label: 'Thanksgiving Day', source: 'holiday' });
-    expect(overrides.every((o) => o.date >= '2027-01-01' && o.date <= '2028-01-01')).toBe(true);
-    expect(first).toEqual({ added: overrides.length, skipped: 0 });
+    expect(overrides.map((o) => o.date)).toEqual(['2027-01-01', '2027-01-18', '2027-07-05', '2027-11-25', '2027-12-24']);
+    expect(first).toEqual({ added: 5, skipped: 0 });
 
     const second = await useScheduleStore.getState().importHolidays('US', today);
 
@@ -613,8 +626,30 @@ describe('date overrides', () => {
   it('stops where the bundled data ends and says so', async () => {
     const result = await useScheduleStore.getState().importHolidays('US', parseDateKey('2029-06-01'));
 
-    expect(result.dataEnds).toBe('2029-12-31');
-    expect(useScheduleStore.getState().overrides.every((o) => o.date <= '2029-12-31')).toBe(true);
+    expect(result).toEqual({ added: 2, skipped: 0, dataEnds: '2029-12-31' });
+  });
+
+  it('uses a country’s own end date when its data stops early', async () => {
+    const result = await useScheduleStore.getState().importHolidays('LK', parseDateKey('2027-06-01'));
+
+    expect(result).toEqual({ added: 1, skipped: 0, dataEnds: '2027-12-31' });
+    expect(await useScheduleStore.getState().importHolidays('LK', parseDateKey('2028-01-01'))).toEqual({
+      added: 0, skipped: 0, dataEnds: '2027-12-31',
+    });
+  });
+
+  it('adds each date once when two imports overlap', async () => {
+    const today = parseDateKey('2027-01-01');
+
+    const results = await Promise.all([
+      useScheduleStore.getState().importHolidays('US', today),
+      useScheduleStore.getState().importHolidays('US', today),
+    ]);
+
+    const dates = useScheduleStore.getState().overrides.map((o) => o.date);
+    expect(new Set(dates).size).toBe(dates.length);
+    expect(dates).toHaveLength(5);
+    expect(results.map((r) => r.added).sort()).toEqual([0, 5]);
   });
 
   it('turns an edited holiday into a hand-made entry', async () => {
@@ -635,7 +670,7 @@ describe('date overrides', () => {
 
     const removed = await useScheduleStore.getState().removeImportedHolidays();
 
-    expect(removed).toBeGreaterThan(5);
+    expect(removed).toBe(4);
     expect(useScheduleStore.getState().overrides.map((o) => o.date)).toEqual(['2027-03-03', '2027-11-25']);
     expect(useScheduleStore.getState().history).toHaveLength(before + 1);
   });
