@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { generateId } from '../lib/id';
+import { dataEnds as holidayDataEnds, holidaysBetween } from '../lib/holidays';
+import { dateKey } from '../lib/time-utils';
 import type {
   ChoiceWeekday,
   DateOverride,
@@ -69,6 +71,21 @@ function isChoiceWeekday(day: number): day is ChoiceWeekday {
 
 async function persistDays(days: DaySchedule[]) {
   await AsyncStorage.setItem(DAYS_KEY, JSON.stringify(days));
+}
+
+async function persistOverrides(overrides: DateOverride[]) {
+  await AsyncStorage.setItem(DATE_OVERRIDES_KEY, JSON.stringify(overrides));
+}
+
+const byDate = (a: DateOverride, b: DateOverride) => a.date.localeCompare(b.date);
+
+export type OverrideEntry = Pick<DateOverride, 'kind' | 'dayTypeId' | 'label'>;
+
+export interface HolidayImportResult {
+  added: number;
+  skipped: number;
+  /** Set when the bundled data ends before twelve months from today. */
+  dataEnds?: string;
 }
 
 async function persistDayTypes(dayTypes: DayType[]) {
@@ -155,6 +172,16 @@ interface ScheduleState extends ProScheduleData {
   /** Replaces the target's periods with copies of the source's. A weekday target goes back to its own periods. */
   copyInto: (target: PeriodOwner, source: PeriodOwner) => Promise<void>;
   setWeekdayChoice: (dayOfWeek: ChoiceWeekday, dayTypeId: string | null) => Promise<void>;
+
+  /** Adds a hand-made entry on each date, replacing whatever those dates had. */
+  addOverrides: (dates: string[], entry: OverrideEntry) => Promise<void>;
+  /** Changes one date's entry; an edited holiday becomes a hand-made entry. */
+  updateOverride: (date: string, entry: OverrideEntry) => Promise<void>;
+  deleteOverride: (date: string) => Promise<void>;
+  /** Adds a country's public holidays from today through twelve months later, skipping dates that have an entry. */
+  importHolidays: (country: string, today: Date) => Promise<HolidayImportResult>;
+  /** Deletes every entry still marked as an imported holiday. */
+  removeImportedHolidays: () => Promise<number>;
 }
 
 export const useScheduleStore = create<ScheduleState>((set, get) => {
@@ -366,5 +393,79 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
       set({ weekdayChoices });
       await persistChoices(weekdayChoices);
     },
+
+    addOverrides: async (dates, entry) => {
+      if (dates.length === 0) return;
+      const replaced = new Set(dates);
+      const label = dates.length === 1 ? `Before adding ${dates[0]}` : `Before adding ${dates.length} dates`;
+      const history = await takeSnapshot(label, get());
+      const overrides = [
+        ...get().overrides.filter((o) => !replaced.has(o.date)),
+        ...dates.map((date) => toOverride(date, entry)),
+      ].sort(byDate);
+      set({ overrides, history });
+      await persistOverrides(overrides);
+    },
+
+    updateOverride: async (date, entry) => {
+      if (!get().overrides.some((o) => o.date === date)) return;
+      const history = await takeSnapshot(`Before editing ${date}`, get());
+      const overrides = get().overrides.map((o) => (o.date === date ? toOverride(date, entry) : o));
+      set({ overrides, history });
+      await persistOverrides(overrides);
+    },
+
+    deleteOverride: async (date) => {
+      if (!get().overrides.some((o) => o.date === date)) return;
+      const history = await takeSnapshot(`Before deleting ${date}`, get());
+      const overrides = get().overrides.filter((o) => o.date !== date);
+      set({ overrides, history });
+      await persistOverrides(overrides);
+    },
+
+    importHolidays: async (country, today) => {
+      const from = dateKey(today);
+      const yearLater = dateKey(new Date(today.getFullYear() + 1, today.getMonth(), today.getDate()));
+      const through = yearLater <= holidayDataEnds ? yearLater : holidayDataEnds;
+      const taken = new Set(get().overrides.map((o) => o.date));
+      const found = holidaysBetween(country, from, through);
+      const fresh = found.filter((h) => !taken.has(h.date));
+      const result: HolidayImportResult = {
+        added: fresh.length,
+        skipped: found.length - fresh.length,
+        ...(through < yearLater ? { dataEnds: holidayDataEnds } : {}),
+      };
+      if (fresh.length === 0) return result;
+
+      const history = await takeSnapshot('Before adding public holidays', get());
+      const overrides = [
+        ...get().overrides,
+        ...fresh.map((h): DateOverride => ({ date: h.date, kind: 'no-school', label: h.name, source: 'holiday' })),
+      ].sort(byDate);
+      set({ overrides, history });
+      await persistOverrides(overrides);
+      return result;
+    },
+
+    removeImportedHolidays: async () => {
+      const kept = get().overrides.filter((o) => o.source !== 'holiday');
+      const removed = get().overrides.length - kept.length;
+      if (removed === 0) return 0;
+      const history = await takeSnapshot('Before removing imported holidays', get());
+      set({ overrides: kept, history });
+      await persistOverrides(kept);
+      return removed;
+    },
   };
 });
+
+function toOverride(date: string, { kind, dayTypeId, label }: OverrideEntry): DateOverride {
+  const trimmed = label?.trim();
+  return {
+    date,
+    kind,
+    ...(kind === 'day-type' ? { dayTypeId } : {}),
+    ...(trimmed ? { label: trimmed } : {}),
+    source: 'manual',
+  };
+}

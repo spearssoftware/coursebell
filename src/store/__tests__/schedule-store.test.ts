@@ -526,3 +526,100 @@ describe('Pro schedule data', () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// Calendar: date overrides and holidays
+// ---------------------------------------------------------------------------
+describe('date overrides', () => {
+  const noSchool = { kind: 'no-school' as const };
+
+  beforeEach(() => {
+    useScheduleStore.setState({ dayTypes: [], weekdayChoices: {}, overrides: [], history: [] });
+  });
+
+  it('adds one entry per date in a range, in date order, with one snapshot', async () => {
+    await useScheduleStore.getState().addOverrides(['2027-04-07', '2027-04-05', '2027-04-06'], { ...noSchool, label: ' Spring Break ' });
+
+    const { overrides, history } = useScheduleStore.getState();
+    expect(overrides).toEqual(['2027-04-05', '2027-04-06', '2027-04-07'].map((date) => ({
+      date, kind: 'no-school', label: 'Spring Break', source: 'manual',
+    })));
+    expect(history.map((h) => h.label)).toEqual(['Before adding 3 dates']);
+    expect(JSON.parse((await mockAsyncStorage.getItem('@classhop/date-overrides'))!)).toEqual(overrides);
+  });
+
+  it('replaces an imported holiday with a hand-made entry (AC 5)', async () => {
+    await useScheduleStore.getState().importHolidays('US', parseDateKey('2027-01-01'));
+
+    await useScheduleStore.getState().addOverrides(['2027-11-25'], { kind: 'day-type', dayTypeId: 'dt', label: '' });
+
+    const onDate = useScheduleStore.getState().overrides.filter((o) => o.date === '2027-11-25');
+    expect(onDate).toEqual([{ date: '2027-11-25', kind: 'day-type', dayTypeId: 'dt', source: 'manual' }]);
+  });
+
+  it('leaves a hand-made entry alone on import and reports it skipped (AC 5)', async () => {
+    await useScheduleStore.getState().addOverrides(['2027-11-25'], { ...noSchool, label: 'Staff day' });
+
+    const result = await useScheduleStore.getState().importHolidays('US', parseDateKey('2027-01-01'));
+
+    expect(result.skipped).toBe(1);
+    expect(useScheduleStore.getState().overrides.find((o) => o.date === '2027-11-25')).toMatchObject({ label: 'Staff day', source: 'manual' });
+  });
+
+  it('imports twelve months of US holidays, then skips every date on a second run (AC 21)', async () => {
+    const today = parseDateKey('2027-01-01');
+
+    const first = await useScheduleStore.getState().importHolidays('US', today);
+
+    const { overrides } = useScheduleStore.getState();
+    expect(overrides).toContainEqual({ date: '2027-11-25', kind: 'no-school', label: 'Thanksgiving Day', source: 'holiday' });
+    expect(overrides.every((o) => o.date >= '2027-01-01' && o.date <= '2028-01-01')).toBe(true);
+    expect(first).toEqual({ added: overrides.length, skipped: 0 });
+
+    const second = await useScheduleStore.getState().importHolidays('US', today);
+
+    expect(second).toEqual({ added: 0, skipped: overrides.length });
+    expect(useScheduleStore.getState().overrides).toEqual(overrides);
+    expect(useScheduleStore.getState().history).toHaveLength(1);
+  });
+
+  it('stops where the bundled data ends and says so', async () => {
+    const result = await useScheduleStore.getState().importHolidays('US', parseDateKey('2029-06-01'));
+
+    expect(result.dataEnds).toBe('2029-12-31');
+    expect(useScheduleStore.getState().overrides.every((o) => o.date <= '2029-12-31')).toBe(true);
+  });
+
+  it('turns an edited holiday into a hand-made entry', async () => {
+    await useScheduleStore.getState().importHolidays('US', parseDateKey('2027-01-01'));
+
+    await useScheduleStore.getState().updateOverride('2027-11-25', { ...noSchool, label: 'Thanksgiving' });
+
+    expect(useScheduleStore.getState().overrides.find((o) => o.date === '2027-11-25')).toEqual({
+      date: '2027-11-25', kind: 'no-school', label: 'Thanksgiving', source: 'manual',
+    });
+  });
+
+  it('removes only entries still marked as imported, with one snapshot', async () => {
+    await useScheduleStore.getState().addOverrides(['2027-03-03'], noSchool);
+    await useScheduleStore.getState().importHolidays('US', parseDateKey('2027-01-01'));
+    await useScheduleStore.getState().updateOverride('2027-11-25', noSchool);
+    const before = useScheduleStore.getState().history.length;
+
+    const removed = await useScheduleStore.getState().removeImportedHolidays();
+
+    expect(removed).toBeGreaterThan(5);
+    expect(useScheduleStore.getState().overrides.map((o) => o.date)).toEqual(['2027-03-03', '2027-11-25']);
+    expect(useScheduleStore.getState().history).toHaveLength(before + 1);
+  });
+
+  it('deletes one date, and undo brings it back', async () => {
+    await useScheduleStore.getState().addOverrides(['2027-03-03', '2027-03-04'], noSchool);
+
+    await useScheduleStore.getState().deleteOverride('2027-03-03');
+    expect(useScheduleStore.getState().overrides.map((o) => o.date)).toEqual(['2027-03-04']);
+
+    await useScheduleStore.getState().restoreSnapshot(useScheduleStore.getState().history[0].id);
+    expect(useScheduleStore.getState().overrides.map((o) => o.date)).toEqual(['2027-03-03', '2027-03-04']);
+  });
+});
