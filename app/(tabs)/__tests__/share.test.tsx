@@ -91,7 +91,7 @@ describe('Share tab', () => {
 
     expect(screen.queryByTestId('qr')).toBeNull();
     expect(screen.getByText('Share Link')).toBeTruthy();
-    expect(screen.getByText('Calendar dates are only included in Share Link.')).toBeTruthy();
+    expect(screen.queryByText('Calendar dates are only included in Share Link.')).toBeNull();
   });
 
   it('measures the QR limit in bytes, so long non-Latin labels count fully', () => {
@@ -174,8 +174,23 @@ describe('QR import', () => {
       useScheduleStore.setState({ importShared: real });
     }
 
-    expect(alert).toHaveBeenLastCalledWith('Import Failed', 'The schedule could not be saved. Please try again.');
+    expect(alert).toHaveBeenLastCalledWith('Import Failed', 'The schedule could not be saved. Please try again.', expect.any(Array));
     expect(useSettingsStore.getState().warningMinutes).toBe(3);
+
+    // OK lets the camera scan again.
+    const callsBefore = alert.mock.calls.length;
+    act(() => (alert.mock.calls.at(-1)![2] as Array<{ onPress: () => void }>)[0].onPress());
+    act(() => scan!({ data: 'not a schedule' }));
+    expect(alert.mock.calls.length).toBe(callsBefore + 1);
+  });
+
+  it('tells a free user when a code holds only Pro content, and imports nothing', () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    useScheduleStore.setState({ days: week({ 1: [p('Mine')] }) });
+    scanCode(encodeShare({ days: week({}), dayTypes: proData.dayTypes, weekdayChoices: {}, overrides: [], warningMinutes: 4 }, { isPro: true, includeOverrides: false })!);
+
+    expect(alert).toHaveBeenCalledWith('Nothing to Import', 'This schedule has only day types or calendar dates, which need CourseBell Pro.', expect.any(Array));
+    expect(useScheduleStore.getState().days[1].periods.map((x) => x.label)).toEqual(['Mine']);
   });
 
   it('refuses a malformed version 3 code and changes nothing', () => {

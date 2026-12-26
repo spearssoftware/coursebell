@@ -17,7 +17,13 @@ export function fromBinary(binary: string): string {
 
 /** Length of the text in UTF-8 bytes, which is what a QR code holds. */
 export function utf8Length(text: string): number {
-  return toBinary(text).length;
+  let bytes = 0;
+  for (const char of text) {
+    const code = char.codePointAt(0)!;
+    // An unpaired surrogate counts as the 3-byte replacement character.
+    bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+  }
+  return bytes;
 }
 
 export function toBase64Utf8(text: string): string {

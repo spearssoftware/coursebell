@@ -13,7 +13,15 @@ import QRCode from 'react-native-qrcode-svg';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { useSettingsStore } from '../../src/store/settings-store';
 import { decodeShare, encodeShare } from '../../src/lib/qr-codec';
-import { IMPORT_FAILED, MAX_QR_CHARS, encodeLinkData, importedDayCount, importedMessage } from '../../src/lib/share-import';
+import {
+  IMPORT_FAILED,
+  MAX_QR_CHARS,
+  NOTHING_FOR_FREE,
+  encodeLinkData,
+  importedDayCount,
+  importedMessage,
+  nothingForFreeUser,
+} from '../../src/lib/share-import';
 import { utf8Length } from '../../src/lib/base64';
 import { selectIsPro, useProStore } from '../../src/store/pro-store';
 import { isProNow } from '../../src/components/ProLock';
@@ -49,6 +57,13 @@ export default function ShareScreen() {
       return;
     }
 
+    if (nothingForFreeUser(result, isProNow())) {
+      Alert.alert('Nothing to Import', NOTHING_FOR_FREE, [
+        { text: 'OK', onPress: () => { scanLock.current = false; setScanned(false); } },
+      ]);
+      return;
+    }
+
     const dayCount = importedDayCount(result);
     Alert.alert(
       'Import Schedule',
@@ -63,7 +78,9 @@ export default function ShareScreen() {
               await importShared(result, { isPro: pro, source: 'qr' });
             } catch (e) {
               console.warn('Import failed', e);
-              Alert.alert('Import Failed', IMPORT_FAILED);
+              Alert.alert('Import Failed', IMPORT_FAILED, [
+                { text: 'OK', onPress: () => { scanLock.current = false; setScanned(false); } },
+              ]);
               return;
             }
             setActiveTab('share');
@@ -79,7 +96,7 @@ export default function ShareScreen() {
 
   const handleShareLink = async () => {
     if (!linkData) return;
-    const url = `coursebell://import?data=${encodeLinkData(linkData)}`;
+    const url = `coursebell://import?${encodeLinkData(linkData)}`;
     try {
       await Share.share({ message: url });
     } catch {
@@ -126,7 +143,7 @@ export default function ShareScreen() {
                   </Text>
                 </>
               )}
-              {isPro && overrides.length > 0 && (
+              {qrData && isPro && overrides.length > 0 && (
                 <Text style={styles.shareHint}>Calendar dates are only included in Share Link.</Text>
               )}
               <TouchableOpacity style={styles.shareButton} onPress={handleShareLink}>

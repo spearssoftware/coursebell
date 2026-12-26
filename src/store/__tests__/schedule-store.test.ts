@@ -866,6 +866,20 @@ describe('importShared', () => {
     expect(after.overrides).toBe(before.overrides);
   });
 
+  it('keeps a change made while a failed import was saving', async () => {
+    let fail: (e: Error) => void = () => {};
+    mockAsyncStorage.multiSet.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    const pending = useScheduleStore.getState().importShared(shared(), { isPro: true, source: 'link' });
+    await new Promise((r) => setImmediate(r));
+    const newer = useScheduleStore.getState().days.map((d) => ({ ...d }));
+    useScheduleStore.setState({ days: newer });
+
+    fail(new Error('disk full'));
+    await expect(pending).rejects.toThrow('disk full');
+
+    expect(useScheduleStore.getState().days).toBe(newer);
+  });
+
   it('keeps the importer’s dates from a QR code, re-pointed to imported day types by name', async () => {
     const decoded = shared();
 

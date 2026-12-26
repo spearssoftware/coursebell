@@ -5,10 +5,17 @@ import { useScheduleStore } from '../src/store/schedule-store';
 import { useSettingsStore } from '../src/store/settings-store';
 import { decodeShare } from '../src/lib/qr-codec';
 import { isProNow } from '../src/components/ProLock';
-import { IMPORT_FAILED, decodeLinkData, importedDayCount, importedMessage } from '../src/lib/share-import';
+import {
+  IMPORT_FAILED,
+  NOTHING_FOR_FREE,
+  decodeLinkData,
+  importedDayCount,
+  importedMessage,
+  nothingForFreeUser,
+} from '../src/lib/share-import';
 
 export default function ImportScreen() {
-  const { data } = useLocalSearchParams<{ data: string }>();
+  const { data, enc } = useLocalSearchParams<{ data: string; enc?: string }>();
   const router = useRouter();
   const importShared = useScheduleStore((s) => s.importShared);
   const setWarningMinutes = useSettingsStore((s) => s.setWarningMinutes);
@@ -23,7 +30,7 @@ export default function ImportScreen() {
 
     let decoded: string;
     try {
-      decoded = decodeLinkData(data);
+      decoded = decodeLinkData(data, enc);
     } catch {
       Alert.alert('Invalid Link', 'Could not decode schedule data.', [
         { text: 'OK', onPress: () => router.replace('/') },
@@ -36,6 +43,11 @@ export default function ImportScreen() {
       Alert.alert('Invalid Link', 'This link does not contain a valid CourseBell schedule.', [
         { text: 'OK', onPress: () => router.replace('/') },
       ]);
+      return;
+    }
+
+    if (nothingForFreeUser(result, isProNow())) {
+      Alert.alert('Nothing to Import', NOTHING_FOR_FREE, [{ text: 'OK', onPress: () => router.replace('/') }]);
       return;
     }
 
@@ -64,7 +76,7 @@ export default function ImportScreen() {
         },
       ],
     );
-  }, [data]);
+  }, [data, enc]);
 
   return null;
 }

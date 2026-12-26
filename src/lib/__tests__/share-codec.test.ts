@@ -2,7 +2,7 @@ jest.mock('../id');
 
 import { decodeShare, encodeSchedule, encodeShare, flattenForFree } from '../qr-codec';
 import type { ShareState } from '../qr-codec';
-import { fromBase64Utf8, toBase64Utf8 } from '../base64';
+import { fromBase64Utf8, toBase64Utf8, utf8Length } from '../base64';
 import { resetIdCounter } from '../__mocks__/id';
 import type { DaySchedule, Period } from '../../types';
 
@@ -173,5 +173,10 @@ describe('UTF-8 base64', () => {
       expect(fromBase64Utf8(toBase64Utf8(text))).toBe(text);
     }
     expect(toBase64Utf8('2|5|1:P,08:00,08:50,7')).toBe(btoa('2|5|1:P,08:00,08:50,7'));
+  });
+
+  it('counts UTF-8 bytes, an unpaired surrogate as three, without throwing', () => {
+    expect(utf8Length('aé日🎉')).toBe(1 + 2 + 3 + 4);
+    expect(utf8Length('x\ud800y')).toBe(5);
   });
 });

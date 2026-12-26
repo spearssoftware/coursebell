@@ -21,34 +21,34 @@ export function importedMessage(decoded: DecodedShare, isPro: boolean): string {
 
 export const IMPORT_FAILED = 'The schedule could not be saved. Please try again.';
 
+/** True when a free user would import an empty week: the code held only Pro content. */
+export const nothingForFreeUser = (decoded: DecodedShare, isPro: boolean) =>
+  !isPro && decoded.hadProContent && importedDayCount(decoded) === 0;
+
+export const NOTHING_FOR_FREE = 'This schedule has only day types or calendar dates, which need CourseBell Pro.';
+
 /**
- * The link's data parameter for a share string. Version 2 stays plain btoa,
- * byte for byte what v1.1.1 reads, unless a label holds a character btoa
- * cannot take (above U+00FF); then, like version 3, it is sent as UTF-8.
+ * The link's query string for a share string. Version 2 stays plain btoa,
+ * byte for byte what v1.1.x reads, unless a label holds a character btoa
+ * cannot take (above U+00FF); then it is sent as UTF-8 and marked
+ * `enc=utf8`, which older versions ignore. Version 3 is always UTF-8.
  */
 export function encodeLinkData(data: string): string {
-  if (data.startsWith('3|')) return encodeURIComponent(toBase64Utf8(data));
+  if (data.startsWith('3|')) return `data=${encodeURIComponent(toBase64Utf8(data))}`;
   try {
-    return encodeURIComponent(btoa(data));
+    return `data=${encodeURIComponent(btoa(data))}`;
   } catch {
-    return encodeURIComponent(toBase64Utf8(data));
+    return `data=${encodeURIComponent(toBase64Utf8(data))}&enc=utf8`;
   }
 }
 
 /**
- * The share string from a link's data parameter. Throws if it is not base64
- * or, for version 3, not UTF-8.
+ * The share string from a link's data and enc parameters. Throws if the data
+ * is not base64 or, when it is UTF-8, not valid UTF-8.
  */
-export function decodeLinkData(param: string): string {
+export function decodeLinkData(param: string, enc?: string): string {
   // expo-router decodes the query twice, turning an encoded "+" into a space.
   // Base64 never contains spaces, so any space was a "+".
   const binary = atob(decodeURIComponent(param).replace(/ /g, '+'));
-  if (binary.startsWith('3|')) return fromBinary(binary);
-  // Version 2: UTF-8 from this build when a label needed it, else Latin-1
-  // bytes from btoa, which are almost never valid multi-byte UTF-8.
-  try {
-    return fromBinary(binary);
-  } catch {
-    return binary;
-  }
+  return binary.startsWith('3|') || enc === 'utf8' ? fromBinary(binary) : binary;
 }

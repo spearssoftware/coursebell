@@ -29,11 +29,13 @@ const shared = {
 // expo-router's own URL parsing, which the mock in __mocks__ replaces.
 const { extractExpoPathFromURL } = jest.requireActual('expo-router/build/fork/extractPathFromURL');
 const { parseUrlUsingCustomBase } = jest.requireActual('expo-router/build/utils/url');
-const routedParam = (url: string): string =>
-  parseUrlUsingCustomBase(extractExpoPathFromURL([], url)).searchParams.get('data');
+const routedParams = (url: string) => {
+  const params = parseUrlUsingCustomBase(extractExpoPathFromURL([], url)).searchParams;
+  return { data: params.get('data'), ...(params.has('enc') ? { enc: params.get('enc') } : {}) };
+};
 
 async function openUrl(url: string, alert: jest.SpyInstance) {
-  jest.mocked(useLocalSearchParams).mockReturnValue({ data: routedParam(url) });
+  jest.mocked(useLocalSearchParams).mockReturnValue(routedParams(url));
   render(<ImportScreen />);
   const importButton = alert.mock.calls[0][2].find((b: { text: string }) => b.text === 'Import');
   await act(async () => importButton.onPress());
@@ -107,6 +109,7 @@ describe('link import', () => {
     ['version 3 with a pencil emoji', 'Art & Design ✏️', true],
     ['version 2 with a curly apostrophe', 'Mrs. Smith’s class', false],
     ['version 2 with Latin-1 only', 'Café', false],
+    ['version 2 with Latin-1 bytes that look like UTF-8', 'Math 3×²', false],
   ])('imports a %s through expo-router’s real link parsing', async (_name, label, pro) => {
     useProStore.setState({ ...initialPro, status: pro ? 'yes' : 'no', lastKnown: pro, isLoaded: true }, true);
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
@@ -114,14 +117,30 @@ describe('link import', () => {
     const data = encodeShare(state, { isPro: pro, includeOverrides: true })!;
     expect(data.startsWith(pro ? '3|' : '2|')).toBe(true);
 
-    await openUrl(`coursebell://import?data=${encodeLinkData(data)}`, alert);
+    await openUrl(`coursebell://import?${encodeLinkData(data)}`, alert);
 
     expect(useScheduleStore.getState().days[1].periods[0].label).toBe(label);
   });
 
   it('keeps a Latin-1 version 2 link byte-identical to v1.1.1', () => {
     const data = encodeSchedule(week({ 1: [p('Café')] }), 5);
-    expect(encodeLinkData(data)).toBe(encodeURIComponent(btoa(data)));
+    expect(encodeLinkData(data)).toBe(`data=${encodeURIComponent(btoa(data))}`);
+  });
+
+  it('marks a version 2 link sent as UTF-8', () => {
+    expect(encodeLinkData(encodeSchedule(week({ 1: [p('Mrs. Smith’s class')] }), 5))).toMatch(/&enc=utf8$/);
+  });
+
+  it('tells a free user when a link holds nothing they can use, and imports nothing', () => {
+    useProStore.setState({ ...initialPro, status: 'no', lastKnown: false, isLoaded: true }, true);
+    useScheduleStore.setState({ days: week({ 1: [p('Mine')] }) });
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const datesOnly = encodeShare({ ...shared, days: week({}), dayTypes: [], weekdayChoices: {} }, { isPro: true, includeOverrides: true })!;
+    jest.mocked(useLocalSearchParams).mockReturnValue(routedParams(`coursebell://import?${encodeLinkData(datesOnly)}`));
+    render(<ImportScreen />);
+
+    expect(alert).toHaveBeenCalledWith('Nothing to Import', 'This schedule has only day types or calendar dates, which need CourseBell Pro.', expect.any(Array));
+    expect(useScheduleStore.getState().days[1].periods.map((x) => x.label)).toEqual(['Mine']);
   });
 
   it('refuses a link whose version 3 bytes are not UTF-8', () => {
