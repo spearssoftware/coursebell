@@ -4,9 +4,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useScheduleStore } from '../src/store/schedule-store';
 import { useSettingsStore } from '../src/store/settings-store';
 import { decodeShare } from '../src/lib/qr-codec';
-import { fromBinary } from '../src/lib/base64';
 import { isProNow } from '../src/components/ProLock';
-import { IMPORT_FAILED, importedDayCount, importedMessage } from '../src/lib/share-import';
+import { IMPORT_FAILED, decodeLinkData, importedDayCount, importedMessage } from '../src/lib/share-import';
 
 export default function ImportScreen() {
   const { data } = useLocalSearchParams<{ data: string }>();
@@ -24,9 +23,7 @@ export default function ImportScreen() {
 
     let decoded: string;
     try {
-      decoded = atob(decodeURIComponent(data));
-      // Version 3 links carry UTF-8; version 2 links are plain ASCII.
-      if (decoded.startsWith('3|')) decoded = fromBinary(decoded);
+      decoded = decodeLinkData(data);
     } catch {
       Alert.alert('Invalid Link', 'Could not decode schedule data.', [
         { text: 'OK', onPress: () => router.replace('/') },

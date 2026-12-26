@@ -877,6 +877,6 @@ describe('importShared', () => {
       mine.overrides[0],
       { ...mine.overrides[1], dayTypeId: decoded.dayTypes[0].id },
     ]);
-    expect(resolveDay(parseDateKey('2027-02-01'), { ...state, isPro: true })).toMatchObject({ kind: 'day-type', name: ' exam day ' });
+    expect(resolveDay(parseDateKey('2027-02-01'), { ...state, isPro: true })).toMatchObject({ kind: 'day-type', name: 'exam day' });
   });
 });

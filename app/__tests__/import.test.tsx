@@ -6,6 +6,7 @@ import { useSettingsStore } from '../../src/store/settings-store';
 import { useProStore } from '../../src/store/pro-store';
 import { encodeSchedule, encodeShare } from '../../src/lib/qr-codec';
 import { toBase64Utf8 } from '../../src/lib/base64';
+import { encodeLinkData } from '../../src/lib/share-import';
 import type { Period } from '../../src/types';
 
 import ImportScreen from '../import';
@@ -24,6 +25,19 @@ const shared = {
   overrides: [{ date: '2027-01-18', kind: 'no-school' as const, label: 'Martin Luther King, Jr. Day', source: 'holiday' as const }],
   warningMinutes: 5,
 };
+
+// expo-router's own URL parsing, which the mock in __mocks__ replaces.
+const { extractExpoPathFromURL } = jest.requireActual('expo-router/build/fork/extractPathFromURL');
+const { parseUrlUsingCustomBase } = jest.requireActual('expo-router/build/utils/url');
+const routedParam = (url: string): string =>
+  parseUrlUsingCustomBase(extractExpoPathFromURL([], url)).searchParams.get('data');
+
+async function openUrl(url: string, alert: jest.SpyInstance) {
+  jest.mocked(useLocalSearchParams).mockReturnValue({ data: routedParam(url) });
+  render(<ImportScreen />);
+  const importButton = alert.mock.calls[0][2].find((b: { text: string }) => b.text === 'Import');
+  await act(async () => importButton.onPress());
+}
 
 async function openLink(data: string, alert: jest.SpyInstance) {
   jest.mocked(useLocalSearchParams).mockReturnValue({ data: encodeURIComponent(data) });
@@ -86,6 +100,28 @@ describe('link import', () => {
 
     expect(alert).toHaveBeenLastCalledWith('Import Failed', 'The schedule could not be saved. Please try again.', expect.any(Array));
     expect(useSettingsStore.getState().warningMinutes).toBe(3);
+  });
+
+  it.each([
+    ['version 3 with an emoji (base64 holds "+")', 'Lunch 🎉', true],
+    ['version 3 with a pencil emoji', 'Art & Design ✏️', true],
+    ['version 2 with a curly apostrophe', 'Mrs. Smith’s class', false],
+    ['version 2 with Latin-1 only', 'Café', false],
+  ])('imports a %s through expo-router’s real link parsing', async (_name, label, pro) => {
+    useProStore.setState({ ...initialPro, status: pro ? 'yes' : 'no', lastKnown: pro, isLoaded: true }, true);
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const state = { ...shared, days: week({ 1: [p(label)] }), dayTypes: pro ? shared.dayTypes : [], weekdayChoices: pro ? shared.weekdayChoices : {}, overrides: [] };
+    const data = encodeShare(state, { isPro: pro, includeOverrides: true })!;
+    expect(data.startsWith(pro ? '3|' : '2|')).toBe(true);
+
+    await openUrl(`coursebell://import?data=${encodeLinkData(data)}`, alert);
+
+    expect(useScheduleStore.getState().days[1].periods[0].label).toBe(label);
+  });
+
+  it('keeps a Latin-1 version 2 link byte-identical to v1.1.1', () => {
+    const data = encodeSchedule(week({ 1: [p('Café')] }), 5);
+    expect(encodeLinkData(data)).toBe(encodeURIComponent(btoa(data)));
   });
 
   it('refuses a link whose version 3 bytes are not UTF-8', () => {

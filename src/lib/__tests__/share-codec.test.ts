@@ -127,8 +127,27 @@ describe('decodeShare', () => {
     ['holiday pointing at a day type', '3|[3,[],[["Exam",[]]],[],[["2027-02-03",0,"",1]]]'],
     ['label not text', '3|[3,[],[],[],[["2027-02-03",-1,5,0]]]'],
     ['version 4', '4|[3,[],[],[],[]]'],
+    ['unpaired surrogate in a label', '3|[3,[[1,[["\\ud800","08:00","09:00",4,0,0,0]]]],[],[],[]]'],
+    ['unpaired surrogate in a name', '3|[3,[],[["\\udc00",[]]],[],[]]'],
+    ['unpaired surrogate in a date label', '3|[3,[],[],[],[["2027-02-03",-1,"\\ud800",0]]]'],
+    ['more than MAX_SHARE_CHARS', `3|[3,[],[],[],[["2027-02-03",-1,"${'x'.repeat(100_000)}",0]]]`],
   ])('refuses %s, importing nothing', (_name, data) => {
     expect(decodeShare(data)).toBeNull();
+  });
+});
+
+describe('decodeShare cleanup', () => {
+  it('trims imported day type names and date labels', () => {
+    const decoded = decodeShare('3|[3,[],[["  Exam  ",[]]],[],[["2027-02-03",0," Finals ",0],["2027-02-04",-1,"   ",0]]]')!;
+    expect(decoded.dayTypes[0].name).toBe('Exam');
+    expect(decoded.overrides[0].label).toBe('Finals');
+    expect(decoded.overrides[1]).not.toHaveProperty('label');
+  });
+
+  it('never encodes a holiday that points at a day type, so its own codes always decode', () => {
+    const state = { ...proState(), overrides: [{ date: '2027-03-01', kind: 'day-type' as const, dayTypeId: 'dt-b', source: 'holiday' as const }] };
+    const decoded = decodeShare(encodeShare(state, { isPro: true, includeOverrides: true })!)!;
+    expect(decoded.overrides).toEqual([{ date: '2027-03-01', kind: 'day-type', dayTypeId: decoded.dayTypes[1].id, source: 'manual' }]);
   });
 });
 

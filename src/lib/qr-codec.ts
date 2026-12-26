@@ -146,7 +146,8 @@ export function encodeShare(
   const overrides = includeOverrides
     ? state.overrides.flatMap((o) => {
         const ref = o.kind === 'day-type' ? index.get(o.dayTypeId ?? '') : -1;
-        return ref === undefined ? [] : [[o.date, ref, o.label ?? '', o.source === 'holiday' ? 1 : 0]];
+        const holiday = o.source === 'holiday' && ref === -1 ? 1 : 0;
+        return ref === undefined ? [] : [[o.date, ref, o.label ?? '', holiday]];
       })
     : [];
   const hasPro =
@@ -168,6 +169,20 @@ export function encodeShare(
   return `3|${JSON.stringify(payload)}`;
 }
 
+/** Longest share string decoded; a real schedule is a small fraction of this. */
+export const MAX_SHARE_CHARS = 100_000;
+
+/** A string with no unpaired surrogate, so it can be encoded as UTF-8 again. */
+function isText(v: unknown): v is string {
+  if (typeof v !== 'string') return false;
+  try {
+    encodeURIComponent(v);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const isInt = (v: unknown, min: number, max: number): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 
@@ -177,7 +192,7 @@ function periodsFromV3(value: unknown, newId: () => string): Period[] | null {
   for (const [i, raw] of value.entries()) {
     if (!Array.isArray(raw) || raw.length !== 7) return null;
     const [label, start, end, bells, sound, extra, colour] = raw as unknown[];
-    if (typeof label !== 'string' || typeof start !== 'string' || typeof end !== 'string') return null;
+    if (!isText(label) || typeof start !== 'string' || typeof end !== 'string') return null;
     if (!isValidTime(start) || !isValidTime(end) || !isInt(bells, 0, 7)) return null;
     if (sound !== 0 && !(BELL_SOUND_IDS as readonly unknown[]).includes(sound)) return null;
     if (extra !== 0 && !isInt(extra, 1, 15)) return null;
@@ -218,13 +233,14 @@ function decodeV3(json: string): DecodedShare | null {
   const dayTypes: DayType[] = [];
   const seenNames = new Set<string>();
   for (const entry of types as unknown[]) {
-    if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== 'string') return null;
-    const key = entry[0].trim().toLowerCase();
+    if (!Array.isArray(entry) || entry.length !== 2 || !isText(entry[0])) return null;
+    const name = entry[0].trim();
+    const key = name.toLowerCase();
     if (!key || seenNames.has(key)) return null;
     seenNames.add(key);
     const periods = periodsFromV3(entry[1], generateId);
     if (!periods) return null;
-    dayTypes.push({ id: generateId(), name: entry[0], periods });
+    dayTypes.push({ id: generateId(), name, periods });
   }
 
   const weekdayChoices: WeekdayChoices = {};
@@ -242,7 +258,7 @@ function decodeV3(json: string): DecodedShare | null {
     if (!Array.isArray(entry) || entry.length !== 4) return null;
     const [date, ref, label, source] = entry as unknown[];
     if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || dateKey(parseDateKey(date)) !== date) return null;
-    if (seenDates.has(date) || !isInt(ref, -1, dayTypes.length - 1) || typeof label !== 'string') return null;
+    if (seenDates.has(date) || !isInt(ref, -1, dayTypes.length - 1) || !isText(label)) return null;
     // Holiday imports only create no-school dates; editing one makes it manual.
     if (source !== 0 && !(source === 1 && ref === -1)) return null;
     seenDates.add(date);
@@ -250,7 +266,7 @@ function decodeV3(json: string): DecodedShare | null {
       date,
       kind: ref === -1 ? 'no-school' : 'day-type',
       ...(ref === -1 ? {} : { dayTypeId: dayTypes[ref].id }),
-      ...(label ? { label } : {}),
+      ...(label.trim() ? { label: label.trim() } : {}),
       source: source === 1 ? 'holiday' : 'manual',
     });
   }
@@ -261,6 +277,7 @@ function decodeV3(json: string): DecodedShare | null {
 
 /** Decodes a version 2 or 3 string, or returns null if any part is malformed. */
 export function decodeShare(data: string): DecodedShare | null {
+  if (data.length > MAX_SHARE_CHARS) return null;
   if (data.startsWith('3|')) {
     try {
       return decodeV3(data.slice(2));

@@ -13,8 +13,8 @@ import QRCode from 'react-native-qrcode-svg';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { useSettingsStore } from '../../src/store/settings-store';
 import { decodeShare, encodeShare } from '../../src/lib/qr-codec';
-import { IMPORT_FAILED, MAX_QR_CHARS, importedDayCount, importedMessage } from '../../src/lib/share-import';
-import { toBase64Utf8, utf8Length } from '../../src/lib/base64';
+import { IMPORT_FAILED, MAX_QR_CHARS, encodeLinkData, importedDayCount, importedMessage } from '../../src/lib/share-import';
+import { utf8Length } from '../../src/lib/base64';
 import { selectIsPro, useProStore } from '../../src/store/pro-store';
 import { isProNow } from '../../src/components/ProLock';
 import { EmptyState } from '../../src/components/EmptyState';
@@ -79,9 +79,7 @@ export default function ShareScreen() {
 
   const handleShareLink = async () => {
     if (!linkData) return;
-    // Version 3 can hold any character; version 2 stays plain btoa so v1.1.1 reads it.
-    const encoded = encodeURIComponent(linkData.startsWith('3|') ? toBase64Utf8(linkData) : btoa(linkData));
-    const url = `coursebell://import?data=${encoded}`;
+    const url = `coursebell://import?data=${encodeLinkData(linkData)}`;
     try {
       await Share.share({ message: url });
     } catch {
