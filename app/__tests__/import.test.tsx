@@ -136,7 +136,7 @@ describe('link import', () => {
     const state = useScheduleStore.getState();
     expect(state.days.map((d) => d.periods.map((x) => x.label))).toEqual([[], ['Café ☕ period'], ['Exam'], [], [], [], []]);
     expect(state.overrides).toEqual([]);
-    expect(alert).toHaveBeenLastCalledWith('Imported!', 'Imported the weekly schedule. Day types and calendar dates were left out.', expect.any(Array));
+    expect(alert).toHaveBeenLastCalledWith('Imported!', 'Imported the weekly schedule. Some of its options were left out.', expect.any(Array));
   });
 
   it('tells a free Android user a link holds nothing they can use, without naming Pro', async () => {
@@ -146,7 +146,7 @@ describe('link import', () => {
     const datesOnly = encodeShare({ ...shared, days: week({}), dayTypes: [], weekdayChoices: {} }, { isPro: true, includeOverrides: true })!;
     await openUrl(`coursebell://import?${encodeLinkData(datesOnly)}`, alert);
 
-    expect(alert).toHaveBeenLastCalledWith('Nothing to Import', 'This schedule has only day types or calendar dates, which CourseBell on Android doesn’t use.', expect.any(Array));
+    expect(alert).toHaveBeenLastCalledWith('Nothing to Import', 'This schedule has nothing this version of CourseBell can use.', expect.any(Array));
   });
 
   it('marks a version 2 link sent as UTF-8', () => {
