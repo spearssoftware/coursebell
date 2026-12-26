@@ -60,7 +60,9 @@ export default function DayEditorScreen() {
   ];
 
   const handleCopyFrom = (key: string) => {
-    const [kind, ref] = key.split(':');
+    const sep = key.indexOf(':');
+    const kind = key.slice(0, sep);
+    const ref = key.slice(sep + 1);
     copyInto(
       { kind: 'weekday', dayOfWeek },
       kind === 'day' ? { kind: 'weekday', dayOfWeek: Number(ref) } : { kind: 'day-type', id: ref },

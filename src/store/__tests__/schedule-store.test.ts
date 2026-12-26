@@ -1,5 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { dayTypeNameError, useScheduleStore } from '../schedule-store';
+import { resolveDay } from '../../lib/day-resolver';
+import { decodeSchedule, encodeSchedule } from '../../lib/qr-codec';
+import { parseDateKey } from '../../lib/time-utils';
 import type { DateOverride, Period, ScheduleSnapshot } from '../../types';
 
 const mockAsyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage>;
@@ -372,7 +375,11 @@ describe('Pro schedule data', () => {
 
     const { dayTypes, history } = useScheduleStore.getState();
     expect(dayTypes[0].periods.map((p) => [p.label, p.sortOrder])).toEqual([['E2', 0]]);
-    expect(history.map((h) => h.label)).toEqual(['Before deleting Renamed', 'Before adding period', 'Before adding period']);
+    expect(history.map((h) => h.label)).toEqual([
+      'Before deleting Renamed from Early Release',
+      'Before adding period to Early Release',
+      'Before adding period to Early Release',
+    ]);
     expect(mockAsyncStorage.setItem).toHaveBeenCalledWith('@classhop/day-types', expect.any(String));
   });
 
@@ -413,6 +420,29 @@ describe('Pro schedule data', () => {
     expect(useScheduleStore.getState().weekdayChoices).toEqual({ 4: id });
     expect(getDay(1).periods.map((p) => p.label)).toEqual(['Tue']);
     expect(useScheduleStore.getState().dayTypes).toHaveLength(1);
+    const monday = resolveDay(parseDateKey('2027-01-11'), { ...useScheduleStore.getState(), isPro: true });
+    expect(monday.periods.map((p) => p.label)).toEqual(['Tue']);
+  });
+
+  it('does nothing, and takes no snapshot, when the copy source is missing', async () => {
+    await useScheduleStore.getState().copyInto({ kind: 'weekday', dayOfWeek: 1 }, { kind: 'day-type', id: 'gone' });
+
+    expect(useScheduleStore.getState().history).toEqual([]);
+    expect(await mockAsyncStorage.getItem('@classhop/history')).toBeNull();
+  });
+
+  it('writes the weekday and its choice in one storage call', async () => {
+    const id = await addEarlyRelease();
+    await useScheduleStore.getState().setWeekdayChoice(1, id);
+    jest.clearAllMocks();
+
+    await useScheduleStore.getState().copyInto({ kind: 'weekday', dayOfWeek: 1 }, { kind: 'day-type', id });
+
+    expect(mockAsyncStorage.multiSet).toHaveBeenCalledWith([
+      ['@classhop/days', expect.any(String)],
+      ['@classhop/weekday-choices', '{}'],
+    ]);
+    expect(mockAsyncStorage.setItem).not.toHaveBeenCalledWith('@classhop/days', expect.any(String));
   });
 
   it('importing a schedule sets every weekday back to its own periods and keeps Pro data (AC 18)', async () => {
@@ -421,13 +451,16 @@ describe('Pro schedule data', () => {
     const override: DateOverride = { date: '2027-01-04', kind: 'no-school', source: 'manual' };
     useScheduleStore.setState({ overrides: [override] });
 
-    await useScheduleStore.getState().importSchedule([{ dayOfWeek: 1, periods: [{ id: 'i', label: 'Imported', sortOrder: 0, ...PERIOD_BASE }] }]);
+    const code = encodeSchedule([{ dayOfWeek: 1, periods: [{ id: 'i', label: 'Imported', sortOrder: 0, ...PERIOD_BASE }] }], 2);
+    expect(code.startsWith('2|')).toBe(true);
+    await useScheduleStore.getState().importSchedule(decodeSchedule(code)!.days);
 
     const state = useScheduleStore.getState();
     expect(state.weekdayChoices).toEqual({});
     expect(state.dayTypes).toHaveLength(1);
     expect(state.overrides).toEqual([override]);
     expect(getDay(1).periods[0].label).toBe('Imported');
+    expect(resolveDay(parseDateKey('2027-01-11'), { ...state, isPro: true }).periods.map((p) => p.label)).toEqual(['Imported']);
   });
 
   it('copies between weekdays and day types in both directions', async () => {

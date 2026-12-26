@@ -79,8 +79,17 @@ async function persistChoices(choices: WeekdayChoices) {
   await AsyncStorage.setItem(WEEKDAY_CHOICES_KEY, JSON.stringify(choices));
 }
 
-async function persistOverrides(overrides: DateOverride[]) {
-  await AsyncStorage.setItem(DATE_OVERRIDES_KEY, JSON.stringify(overrides));
+/** Writes several keys in one call, so a kill mid-way cannot leave them out of step. */
+async function persistTogether(values: Partial<ProScheduleData> & { days?: DaySchedule[] }) {
+  const keys: Array<[keyof typeof values, string]> = [
+    ['days', DAYS_KEY],
+    ['dayTypes', DAY_TYPES_KEY],
+    ['weekdayChoices', WEEKDAY_CHOICES_KEY],
+    ['overrides', DATE_OVERRIDES_KEY],
+  ];
+  await AsyncStorage.multiSet(
+    keys.flatMap(([field, key]) => (values[field] === undefined ? [] : [[key, JSON.stringify(values[field])]])),
+  );
 }
 
 function copyPro({ dayTypes, weekdayChoices, overrides }: ProScheduleData): ProScheduleData {
@@ -238,12 +247,12 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
     },
 
     copyInto: async (target, source) => {
+      const sourcePeriods = periodsOf(source);
+      if (!sourcePeriods) return;
       const history = await takeSnapshot(
         `Before copying ${ownerName(source)} to ${ownerName(target)}`,
         get(),
       );
-      const sourcePeriods = periodsOf(source);
-      if (!sourcePeriods) return;
       const copied = clonePeriods(sourcePeriods);
 
       if (target.kind === 'weekday') {
@@ -252,7 +261,7 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
         );
         const weekdayChoices = withoutChoice(target.dayOfWeek);
         set({ days, weekdayChoices, history });
-        await Promise.all([persistDays(days), persistChoices(weekdayChoices)]);
+        await persistTogether({ days, weekdayChoices });
       } else {
         const dayTypes = mapDayType(target.id, () => copied);
         set({ dayTypes, history });
@@ -269,7 +278,7 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
       // Every weekday was rewritten, so none stays behind a day type; day
       // types and date overrides are kept.
       set({ days: merged, weekdayChoices: {}, history });
-      await Promise.all([persistDays(merged), persistChoices({})]);
+      await persistTogether({ days: merged, weekdayChoices: {} });
     },
 
     restoreSnapshot: async (id) => {
@@ -279,18 +288,13 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
       if (snapshot.pro) {
         const pro = copyPro(snapshot.pro);
         set({ days: snapshot.days, ...pro, history });
-        await Promise.all([
-          persistDays(snapshot.days),
-          persistDayTypes(pro.dayTypes),
-          persistChoices(pro.weekdayChoices),
-          persistOverrides(pro.overrides),
-        ]);
+        await persistTogether({ days: snapshot.days, ...pro });
         return;
       }
       // A snapshot from before Pro holds only weekdays: restore them as they
       // were and leave day types and date overrides alone.
       set({ days: snapshot.days, weekdayChoices: {}, history });
-      await Promise.all([persistDays(snapshot.days), persistChoices({})]);
+      await persistTogether({ days: snapshot.days, weekdayChoices: {} });
     },
 
     clearHistory: async () => {
@@ -325,15 +329,12 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
       ) as WeekdayChoices;
       const overrides = get().overrides.filter((o) => o.dayTypeId !== id);
       set({ dayTypes, weekdayChoices, overrides, history });
-      await Promise.all([
-        persistDayTypes(dayTypes),
-        persistChoices(weekdayChoices),
-        persistOverrides(overrides),
-      ]);
+      await persistTogether({ dayTypes, weekdayChoices, overrides });
     },
 
     addDayTypePeriod: async (id, period) => {
-      const history = await takeSnapshot('Before adding period', get());
+      const name = get().dayTypes.find((t) => t.id === id)?.name ?? 'day type';
+      const history = await takeSnapshot(`Before adding period to ${name}`, get());
       const dayTypes = mapDayType(id, (periods) => appendPeriod(periods, period));
       set({ dayTypes, history });
       await persistDayTypes(dayTypes);
@@ -346,8 +347,9 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
     },
 
     deleteDayTypePeriod: async (id, periodId) => {
-      const current = get().dayTypes.find((t) => t.id === id)?.periods.find((p) => p.id === periodId);
-      const label = current ? `Before deleting ${current.label}` : 'Before deleting period';
+      const dayType = get().dayTypes.find((t) => t.id === id);
+      const current = dayType?.periods.find((p) => p.id === periodId);
+      const label = `Before deleting ${current?.label ?? 'period'} from ${dayType?.name ?? 'day type'}`;
       const history = await takeSnapshot(label, get());
       const dayTypes = mapDayType(id, (periods) => removePeriod(periods, periodId));
       set({ dayTypes, history });
