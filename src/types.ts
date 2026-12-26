@@ -48,6 +48,10 @@ export interface DayType {
 /** Weekdays that can use a day type: Monday to Friday. */
 export type ChoiceWeekday = 1 | 2 | 3 | 4 | 5;
 
+export function isChoiceWeekday(day: number): day is ChoiceWeekday {
+  return Number.isInteger(day) && day >= 1 && day <= 5;
+}
+
 /** Day type id per weekday; an absent weekday rings its own periods. */
 export type WeekdayChoices = Partial<Record<ChoiceWeekday, string>>;
 
