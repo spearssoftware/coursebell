@@ -194,7 +194,9 @@ function periodsFromV3(value: unknown, newId: () => string): Period[] | null {
     const [label, start, end, bells, sound, extra, colour] = raw as unknown[];
     if (!isText(label) || typeof start !== 'string' || typeof end !== 'string') return null;
     if (!isValidTime(start) || !isValidTime(end) || !isInt(bells, 0, 7)) return null;
-    if (sound !== 0 && !(BELL_SOUND_IDS as readonly unknown[]).includes(sound)) return null;
+    // A sound this version doesn't have (one added later) rings the default.
+    if (sound !== 0 && typeof sound !== 'string') return null;
+    const knownSound = sound !== 0 && (BELL_SOUND_IDS as readonly unknown[]).includes(sound);
     if (extra !== 0 && !isInt(extra, 1, 15)) return null;
     if (colour !== 0 && !(PERIOD_COLOURS as readonly unknown[]).includes(colour)) return null;
     periods.push({
@@ -204,7 +206,7 @@ function periodsFromV3(value: unknown, newId: () => string): Period[] | null {
       endTime: end,
       sortOrder: i,
       ...numToBells(bells),
-      ...(sound !== 0 ? { soundOverride: sound as Period['soundOverride'] } : {}),
+      ...(knownSound ? { soundOverride: sound as Period['soundOverride'] } : {}),
       ...(extra !== 0 ? { extraWarningMinutes: extra as number } : {}),
       ...(colour !== 0 ? { colour: colour as Period['colour'] } : {}),
     });

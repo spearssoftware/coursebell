@@ -1,4 +1,4 @@
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { act, render } from '@testing-library/react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useScheduleStore } from '../../src/store/schedule-store';
@@ -125,6 +125,28 @@ describe('link import', () => {
   it('keeps a Latin-1 version 2 link byte-identical to v1.1.1', () => {
     const data = encodeSchedule(week({ 1: [p('Café')] }), 5);
     expect(encodeLinkData(data)).toBe(`data=${encodeURIComponent(btoa(data))}`);
+  });
+
+  it('gives a free Android user the week from a version 3 link without naming Pro', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    useProStore.setState({ ...initialPro, status: 'no', lastKnown: false, isLoaded: true }, true);
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    await openLink(toBase64Utf8(encodeShare(shared, { isPro: true, includeOverrides: true })!), alert);
+
+    const state = useScheduleStore.getState();
+    expect(state.days.map((d) => d.periods.map((x) => x.label))).toEqual([[], ['Café ☕ period'], ['Exam'], [], [], [], []]);
+    expect(state.overrides).toEqual([]);
+    expect(alert).toHaveBeenLastCalledWith('Imported!', 'Imported the weekly schedule. Day types and calendar dates were left out.', expect.any(Array));
+  });
+
+  it('tells a free Android user a link holds nothing they can use, without naming Pro', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    useProStore.setState({ ...initialPro, status: 'no', lastKnown: false, isLoaded: true }, true);
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const datesOnly = encodeShare({ ...shared, days: week({}), dayTypes: [], weekdayChoices: {} }, { isPro: true, includeOverrides: true })!;
+    await openUrl(`coursebell://import?${encodeLinkData(datesOnly)}`, alert);
+
+    expect(alert).toHaveBeenLastCalledWith('Nothing to Import', 'This schedule has only day types or calendar dates, which CourseBell on Android doesn’t use.', expect.any(Array));
   });
 
   it('marks a version 2 link sent as UTF-8', () => {

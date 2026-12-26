@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useRouter } from 'expo-router';
 import { useAudioPlayer } from 'expo-audio';
@@ -44,6 +45,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  jest.restoreAllMocks();
   useProStore.setState(initialPro, true);
 });
 
@@ -58,6 +60,15 @@ describe('PeriodEditor — free user (AC 13)', () => {
     expect(screen.queryByText('Sound')).toBeNull();
     expect(screen.queryByText('Extra warning')).toBeNull();
     expect(screen.queryByText('Colour')).toBeNull();
+  });
+
+  it('shows no Pro options row on Android, where Pro is not offered', () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    renderEditor();
+
+    expect(screen.queryByText('Pro options')).toBeNull();
+    expect(screen.queryAllByText('lock-closed')).toHaveLength(0);
+    expect(screen.getByDisplayValue('Period 1')).toBeTruthy();
   });
 
   it('opens the Pro screen from the locked row', () => {

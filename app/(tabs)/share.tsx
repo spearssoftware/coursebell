@@ -16,7 +16,7 @@ import { decodeShare, encodeShare } from '../../src/lib/qr-codec';
 import {
   IMPORT_FAILED,
   MAX_QR_CHARS,
-  NOTHING_FOR_FREE,
+  nothingForFreeMessage,
   encodeLinkData,
   importedDayCount,
   importedMessage,
@@ -68,7 +68,7 @@ export default function ShareScreen() {
           onPress: async () => {
             const pro = isProNow();
             if (nothingForFreeUser(result, pro)) {
-              Alert.alert('Nothing to Import', NOTHING_FOR_FREE, [
+              Alert.alert('Nothing to Import', nothingForFreeMessage(), [
                 { text: 'OK', onPress: () => { scanLock.current = false; setScanned(false); } },
               ]);
               return;

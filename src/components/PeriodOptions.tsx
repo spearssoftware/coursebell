@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, ScrollView } from 'react-native';
 import { useAudioPlayer } from 'expo-audio';
 import { Ionicons } from '@expo/vector-icons';
-import { isProNow, LockBadge, useProGate } from './ProLock';
+import { isProNow, isProOffered, LockBadge, useProGate } from './ProLock';
 import { SOUND_ASSETS } from '../lib/sound-catalog';
 import { extraWarningMinutesOf, MAX_EXTRA_WARNING } from '../lib/time-utils';
 import { colors, spacing, borderRadius, fontSize, periodColours, PERIOD_COLOUR_NAMES } from '../theme';
@@ -16,7 +16,8 @@ interface PeriodOptionsProps {
 
 /**
  * A period's Pro options: its own sound, an extra warning and a colour. Free
- * users see one locked row that opens the Pro screen.
+ * users see one locked row that opens the Pro screen, or nothing on Android,
+ * where Pro is not offered.
  */
 export function PeriodOptions({ period, onUpdate }: PeriodOptionsProps) {
   const { isPro, requirePro } = useProGate();
@@ -28,6 +29,7 @@ export function PeriodOptions({ period, onUpdate }: PeriodOptionsProps) {
   }, [isPro]);
 
   if (!isPro) {
+    if (!isProOffered()) return null;
     return (
       <View style={styles.section}>
         <TouchableOpacity

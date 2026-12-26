@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator, AppState } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Redirect } from 'expo-router';
 import { buyPro, fetchProPrice, restorePro } from '../src/lib/purchases';
 import { selectIsPro, useProStore } from '../src/store/pro-store';
+import { isProOffered } from '../src/components/ProLock';
 import { colors, spacing, borderRadius, fontSize } from '../src/theme';
 
 const FEATURES: Array<{ icon: keyof typeof Ionicons.glyphMap; title: string; detail: string }> = [
@@ -37,7 +39,12 @@ const MESSAGES: Record<Message, string> = {
   unreachable: 'Could not reach the App Store. Try again later.',
 };
 
+// Pro is not offered on Android; a stale link lands on the home screen instead.
 export default function ProScreen() {
+  return isProOffered() ? <ProOffer /> : <Redirect href="/" />;
+}
+
+function ProOffer() {
   const isPro = useProStore(selectIsPro);
   const pending = useProStore((s) => s.pending);
   // undefined while loading, null when the store could not be reached.

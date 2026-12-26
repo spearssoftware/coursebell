@@ -10,7 +10,7 @@ import { requestNotificationPermissions } from '../../src/lib/bell-engine';
 import { HOLIDAYS_NOTICE } from '../../src/lib/acknowledgements';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
 import { SOUND_ASSETS } from '../../src/lib/sound-catalog';
-import { isProNow, LockBadge } from '../../src/components/ProLock';
+import { isProNow, isProOffered, LockBadge } from '../../src/components/ProLock';
 import { BELL_SOUND_CATEGORIES, BELL_SOUND_LABELS, DEFAULT_BELL_SOUNDS, isProSound } from '../../src/types';
 import type { BellSound, BellSounds } from '../../src/types';
 
@@ -121,25 +121,27 @@ export default function SettingsScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Pro</Text>
-        <View style={styles.card}>
-          <TouchableOpacity
-            style={styles.row}
-            onPress={() => router.push('/pro')}
-            activeOpacity={0.6}
-          >
-            <View style={styles.rowContent}>
-              <Ionicons name="star-outline" size={20} color={colors.text} />
-              <Text style={styles.rowLabel}>CourseBell Pro</Text>
-            </View>
-            <View style={styles.rowContent}>
-              <Text style={styles.versionText}>{isPro ? 'Unlocked' : 'Unlock'}</Text>
-              <Ionicons name="chevron-forward" size={16} color={colors.textTertiary} />
-            </View>
-          </TouchableOpacity>
+      {isProOffered() && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Pro</Text>
+          <View style={styles.card}>
+            <TouchableOpacity
+              style={styles.row}
+              onPress={() => router.push('/pro')}
+              activeOpacity={0.6}
+            >
+              <View style={styles.rowContent}>
+                <Ionicons name="star-outline" size={20} color={colors.text} />
+                <Text style={styles.rowLabel}>CourseBell Pro</Text>
+              </View>
+              <View style={styles.rowContent}>
+                <Text style={styles.versionText}>{isPro ? 'Unlocked' : 'Unlock'}</Text>
+                <Ionicons name="chevron-forward" size={16} color={colors.textTertiary} />
+              </View>
+            </TouchableOpacity>
+          </View>
         </View>
-      </View>
+      )}
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Notifications</Text>

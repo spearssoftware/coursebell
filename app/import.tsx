@@ -7,7 +7,7 @@ import { decodeShare } from '../src/lib/qr-codec';
 import { isProNow } from '../src/components/ProLock';
 import {
   IMPORT_FAILED,
-  NOTHING_FOR_FREE,
+  nothingForFreeMessage,
   decodeLinkData,
   importedDayCount,
   importedMessage,
@@ -57,7 +57,7 @@ export default function ImportScreen() {
           onPress: async () => {
             const pro = isProNow();
             if (nothingForFreeUser(result, pro)) {
-              Alert.alert('Nothing to Import', NOTHING_FOR_FREE, [{ text: 'OK', onPress: () => router.replace('/') }]);
+              Alert.alert('Nothing to Import', nothingForFreeMessage(), [{ text: 'OK', onPress: () => router.replace('/') }]);
               return;
             }
             try {

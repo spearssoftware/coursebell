@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, AppState } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Redirect } from 'expo-router';
 import { getLocales } from 'expo-localization';
 import { useScheduleStore } from '../src/store/schedule-store';
-import { isProNow, LockBadge, useProGate } from '../src/components/ProLock';
+import { isProNow, isProOffered, LockBadge, useProGate } from '../src/components/ProLock';
 import { EmptyState } from '../src/components/EmptyState';
 import { OverrideEditor, formatDateKey } from '../src/components/OverrideEditor';
 import { CountryPicker } from '../src/components/CountryPicker';
@@ -108,6 +109,9 @@ export default function CalendarScreen() {
         { text: 'Remove', style: 'destructive', onPress: () => isProNow() && attempt(removeImportedHolidays) },
       ]),
     );
+
+  // Pro is not offered on Android, and free users' dates never ring.
+  if (!isPro && !isProOffered()) return <Redirect href="/" />;
 
   return (
     <>
