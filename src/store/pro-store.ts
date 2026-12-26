@@ -1,0 +1,48 @@
+import { create } from 'zustand';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const PRO_KEY = '@classhop/pro';
+
+export type ProStatus = 'yes' | 'no' | 'unknown';
+
+interface ProState {
+  /** The store's answer this session; 'unknown' until it has been asked. */
+  status: ProStatus;
+  /** The last answer the store gave, kept across launches for offline use. */
+  lastKnown: boolean | null;
+  /** A purchase is waiting for approval (Ask to Buy). */
+  pending: boolean;
+  isLoaded: boolean;
+  loadPro: () => Promise<void>;
+  setStatus: (status: 'yes' | 'no') => Promise<void>;
+  setPending: (pending: boolean) => void;
+}
+
+export const useProStore = create<ProState>((set) => ({
+  status: 'unknown',
+  lastKnown: null,
+  pending: false,
+  isLoaded: false,
+
+  loadPro: async () => {
+    try {
+      const saved = await AsyncStorage.getItem(PRO_KEY);
+      set({ lastKnown: saved === 'yes' ? true : saved === 'no' ? false : null, isLoaded: true });
+    } catch {
+      set({ isLoaded: true });
+    }
+  },
+
+  setStatus: async (status) => {
+    set(status === 'yes'
+      ? { status, lastKnown: true, pending: false }
+      : { status, lastKnown: false });
+    await AsyncStorage.setItem(PRO_KEY, status);
+  },
+
+  setPending: (pending) => set({ pending }),
+}));
+
+/** The one question the app asks: is Pro unlocked? Unknown falls back to the last known answer. */
+export const selectIsPro = (s: Pick<ProState, 'status' | 'lastKnown'>): boolean =>
+  s.status === 'yes' || (s.status === 'unknown' && s.lastKnown === true);
