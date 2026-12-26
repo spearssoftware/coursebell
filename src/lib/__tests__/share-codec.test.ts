@@ -124,6 +124,7 @@ describe('decodeShare', () => {
     ['duplicate date', '3|[3,[],[],[],[["2027-02-03",-1,"",0],["2027-02-03",-1,"",1]]]'],
     ['override index out of range', '3|[3,[],[],[],[["2027-02-03",0,"",0]]]'],
     ['bad source', '3|[3,[],[],[],[["2027-02-03",-1,"",2]]]'],
+    ['holiday pointing at a day type', '3|[3,[],[["Exam",[]]],[],[["2027-02-03",0,"",1]]]'],
     ['label not text', '3|[3,[],[],[],[["2027-02-03",-1,5,0]]]'],
     ['version 4', '4|[3,[],[],[],[]]'],
   ])('refuses %s, importing nothing', (_name, data) => {

@@ -255,6 +255,28 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
   };
 
   /**
+   * Shows an imported schedule at once, then saves it. If the save fails, the
+   * previous values come back (unless something newer replaced them) and the
+   * error is rethrown for the screen to report.
+   */
+  const commitImport = async (
+    values: Partial<ProScheduleData> & { days: DaySchedule[] },
+    history: ScheduleSnapshot[],
+  ) => {
+    const fields = Object.keys(values) as Array<keyof typeof values>;
+    const state = get();
+    const before = Object.fromEntries(fields.map((f) => [f, state[f]])) as typeof values;
+    set({ ...values, history });
+    try {
+      await persistTogether(values);
+    } catch (e) {
+      const now = get();
+      if (fields.every((f) => now[f] === values[f])) set(before);
+      throw e;
+    }
+  };
+
+  /**
    * Shows new overrides at once, then saves them. If the save fails, the list
    * last saved comes back (unless something newer replaced it), so the screen
    * never shows dates that a restart would lose and a retry can add them again.
@@ -370,8 +392,7 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
       });
       // Every weekday was rewritten, so none stays behind a day type; day
       // types and date overrides are kept.
-      set({ days: merged, weekdayChoices: {}, history });
-      await persistTogether({ days: merged, weekdayChoices: {} });
+      await commitImport({ days: merged, weekdayChoices: {} }, history);
     },
 
     importShared: async (decoded, { isPro, source }) => {
@@ -381,8 +402,7 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
       const history = await takeSnapshot('Before importing schedule', get());
       const days = emptyWeek().map((empty) => decoded.days.find((d) => d.dayOfWeek === empty.dayOfWeek) ?? empty);
       const overrides = source === 'link' ? decoded.overrides : keepOverridesFor(decoded.dayTypes);
-      set({ days, dayTypes: decoded.dayTypes, weekdayChoices: decoded.weekdayChoices, overrides, history });
-      await persistTogether({ days, dayTypes: decoded.dayTypes, weekdayChoices: decoded.weekdayChoices, overrides });
+      await commitImport({ days, dayTypes: decoded.dayTypes, weekdayChoices: decoded.weekdayChoices, overrides }, history);
     },
 
     restoreSnapshot: async (id) => {

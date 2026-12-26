@@ -6,7 +6,7 @@ import { useSettingsStore } from '../src/store/settings-store';
 import { decodeShare } from '../src/lib/qr-codec';
 import { fromBinary } from '../src/lib/base64';
 import { isProNow } from '../src/components/ProLock';
-import { importedDayCount, importedMessage } from '../src/lib/share-import';
+import { IMPORT_FAILED, importedDayCount, importedMessage } from '../src/lib/share-import';
 
 export default function ImportScreen() {
   const { data } = useLocalSearchParams<{ data: string }>();
@@ -52,7 +52,13 @@ export default function ImportScreen() {
           text: 'Import',
           onPress: async () => {
             const pro = isProNow();
-            await importShared(result, { isPro: pro, source: 'link' });
+            try {
+              await importShared(result, { isPro: pro, source: 'link' });
+            } catch (e) {
+              console.warn('Import failed', e);
+              Alert.alert('Import Failed', IMPORT_FAILED, [{ text: 'OK', onPress: () => router.replace('/') }]);
+              return;
+            }
             setWarningMinutes(result.warningMinutes);
             Alert.alert('Imported!', importedMessage(result, pro), [
               { text: 'OK', onPress: () => router.replace('/') },

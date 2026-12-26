@@ -73,6 +73,21 @@ describe('link import', () => {
     expect(alert).toHaveBeenLastCalledWith('Imported!', 'Schedule has been imported successfully.', expect.any(Array));
   });
 
+  it('says so when the import cannot be saved', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const real = useScheduleStore.getState().importShared;
+    useScheduleStore.setState({ importShared: jest.fn().mockRejectedValue(new Error('disk full')) });
+    try {
+      await openLink(btoa(encodeSchedule(week({ 3: [p('Wed')] }), 6)), alert);
+    } finally {
+      useScheduleStore.setState({ importShared: real });
+    }
+
+    expect(alert).toHaveBeenLastCalledWith('Import Failed', 'The schedule could not be saved. Please try again.', expect.any(Array));
+    expect(useSettingsStore.getState().warningMinutes).toBe(3);
+  });
+
   it('refuses a link whose version 3 bytes are not UTF-8', () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     jest.mocked(useLocalSearchParams).mockReturnValue({ data: encodeURIComponent(btoa('3|["\xff"]')) });

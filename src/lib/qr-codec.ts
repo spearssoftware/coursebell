@@ -243,7 +243,8 @@ function decodeV3(json: string): DecodedShare | null {
     const [date, ref, label, source] = entry as unknown[];
     if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || dateKey(parseDateKey(date)) !== date) return null;
     if (seenDates.has(date) || !isInt(ref, -1, dayTypes.length - 1) || typeof label !== 'string') return null;
-    if (source !== 0 && source !== 1) return null;
+    // Holiday imports only create no-school dates; editing one makes it manual.
+    if (source !== 0 && !(source === 1 && ref === -1)) return null;
     seenDates.add(date);
     overrides.push({
       date,

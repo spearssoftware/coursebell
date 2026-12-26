@@ -2,7 +2,7 @@ import { flattenForFree } from './qr-codec';
 import type { DecodedShare } from './qr-codec';
 
 /**
- * Longest version 3 QR payload shown as a code; longer ones get the "too large"
+ * Longest version 3 QR payload, in UTF-8 bytes, shown as a code; longer ones get the "too large"
  * message. Version 2 codes keep v1.1.1's behaviour and are never capped.
  */
 export const MAX_QR_CHARS = 1200;
@@ -17,3 +17,5 @@ export function importedMessage(decoded: DecodedShare, isPro: boolean): string {
     ? 'Imported the weekly schedule. Day types and calendar dates need CourseBell Pro.'
     : 'Schedule has been imported successfully.';
 }
+
+export const IMPORT_FAILED = 'The schedule could not be saved. Please try again.';

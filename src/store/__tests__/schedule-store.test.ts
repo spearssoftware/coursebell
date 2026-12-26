@@ -850,6 +850,22 @@ describe('importShared', () => {
     expect(JSON.parse((await mockAsyncStorage.getItem('@classhop/date-overrides'))!)).toEqual(state.overrides);
   });
 
+  it.each([
+    ['a Pro version 3 import', true],
+    ['a free import', false],
+  ])('puts everything back when %s cannot be saved', async (_name, isPro) => {
+    const before = useScheduleStore.getState();
+    mockAsyncStorage.multiSet.mockRejectedValueOnce(new Error('disk full'));
+
+    await expect(useScheduleStore.getState().importShared(shared(), { isPro, source: 'link' })).rejects.toThrow('disk full');
+
+    const after = useScheduleStore.getState();
+    expect(after.days).toBe(before.days);
+    expect(after.dayTypes).toBe(before.dayTypes);
+    expect(after.weekdayChoices).toBe(before.weekdayChoices);
+    expect(after.overrides).toBe(before.overrides);
+  });
+
   it('keeps the importer’s dates from a QR code, re-pointed to imported day types by name', async () => {
     const decoded = shared();
 

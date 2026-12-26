@@ -15,6 +15,11 @@ export function fromBinary(binary: string): string {
   return decodeURIComponent(escaped);
 }
 
+/** Length of the text in UTF-8 bytes, which is what a QR code holds. */
+export function utf8Length(text: string): number {
+  return toBinary(text).length;
+}
+
 export function toBase64Utf8(text: string): string {
   return btoa(toBinary(text));
 }

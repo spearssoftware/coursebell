@@ -84,6 +84,26 @@ describe('Share tab', () => {
     expect(screen.queryByText('Nothing to share')).toBeNull();
   });
 
+  it('offers a link alone for a Pro calendar with no periods or day types', () => {
+    setPro(true);
+    useScheduleStore.setState({ overrides: proData.overrides });
+    render(<ShareScreen />);
+
+    expect(screen.queryByTestId('qr')).toBeNull();
+    expect(screen.getByText('Share Link')).toBeTruthy();
+    expect(screen.getByText('Calendar dates are only included in Share Link.')).toBeTruthy();
+  });
+
+  it('measures the QR limit in bytes, so long non-Latin labels count fully', () => {
+    setPro(true);
+    // 450 three-byte characters: under 1,200 UTF-16 units, over 1,200 bytes.
+    useScheduleStore.setState({ dayTypes: [{ id: 't', name: '日'.repeat(450), periods: [p('P')] }] });
+    render(<ShareScreen />);
+
+    expect(screen.queryByTestId('qr')).toBeNull();
+    expect(screen.getByText('Schedule is too large to display as a QR code. Use Share Link instead.')).toBeTruthy();
+  });
+
   it('says there is nothing to share without periods', () => {
     render(<ShareScreen />);
     expect(screen.getByText('Nothing to share')).toBeTruthy();
@@ -140,6 +160,22 @@ describe('QR import', () => {
     expect(state.dayTypes.map((t) => t.name)).toEqual(['Early | Release']);
     expect(state.overrides).toEqual(proData.overrides);
     expect(alert).toHaveBeenLastCalledWith('Imported!', 'Schedule has been imported successfully.');
+  });
+
+  it('says so when the import cannot be saved, and keeps the old schedule', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const real = useScheduleStore.getState().importShared;
+    useScheduleStore.setState({ importShared: jest.fn().mockRejectedValue(new Error('disk full')) });
+    try {
+      scanCode(encodeShare({ ...proData, warningMinutes: 4 }, { isPro: true, includeOverrides: false })!);
+      await confirm(alert);
+    } finally {
+      useScheduleStore.setState({ importShared: real });
+    }
+
+    expect(alert).toHaveBeenLastCalledWith('Import Failed', 'The schedule could not be saved. Please try again.');
+    expect(useSettingsStore.getState().warningMinutes).toBe(3);
   });
 
   it('refuses a malformed version 3 code and changes nothing', () => {
