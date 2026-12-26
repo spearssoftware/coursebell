@@ -21,6 +21,11 @@ export type BuyResult = 'purchased' | 'cancelled' | 'pending' | 'failed';
 export type RestoreResult = 'restored' | 'none' | 'unreachable';
 
 let connection: Promise<boolean> | null = null;
+let listening = false;
+// Bumped by every entitlement query and every unlock, so an answer to an
+// older query never overwrites a newer one (a refresh started before a
+// purchase finished would otherwise relock Pro).
+let entitlementSeq = 0;
 
 function isRevoked(purchase: Purchase): boolean {
   return 'revocationDateIOS' in purchase && purchase.revocationDateIOS != null;
@@ -32,18 +37,19 @@ function isActivePro(purchase: Purchase): boolean {
     && !isRevoked(purchase);
 }
 
-// Runs for every transaction StoreKit reports: a purchase made now, one
-// replayed at launch, and an Ask to Buy request approved later. Setting the
-// status and finishing an already finished transaction are both harmless, so
-// a second delivery of the same purchase changes nothing.
-async function handlePurchaseUpdate(purchase: Purchase): Promise<void> {
-  if (purchase.productId !== PRO_PRODUCT_ID) return;
-  if (isRevoked(purchase)) {
-    await refreshEntitlement();
-    return;
-  }
-  if (purchase.purchaseState !== 'purchased') return;
+async function unlock(): Promise<void> {
+  entitlementSeq++;
   await useProStore.getState().setStatus('yes');
+}
+
+// Runs for every transaction StoreKit reports: a purchase made now, one
+// replayed at launch, and an Ask to Buy request approved later. Unlocking and
+// finishing an already finished transaction are both harmless, so a second
+// delivery of the same purchase changes nothing. OpenIAP does not deliver
+// revocations here; refunds are picked up by refreshEntitlement.
+async function handlePurchaseUpdate(purchase: Purchase): Promise<void> {
+  if (!isActivePro(purchase)) return;
+  await unlock();
   await finishTransaction({ purchase, isConsumable: false }).catch((e) =>
     console.warn('Failed to finish the Pro transaction; StoreKit will replay it', e),
   );
@@ -51,12 +57,17 @@ async function handlePurchaseUpdate(purchase: Purchase): Promise<void> {
 
 /** Connects to the store once and starts listening for transactions. False if the store is unreachable. */
 export function initPurchases(): Promise<boolean> {
+  // The listener goes first: OpenIAP replays unfinished transactions while
+  // initConnection is still running.
+  if (!listening) {
+    listening = true;
+    purchaseUpdatedListener((purchase) => {
+      handlePurchaseUpdate(purchase);
+    });
+  }
   connection ??= initConnection()
     .then((connected) => {
       if (!connected) throw new Error('The App Store connection was refused');
-      purchaseUpdatedListener((purchase) => {
-        handlePurchaseUpdate(purchase);
-      });
       return true;
     })
     .catch(() => {
@@ -68,10 +79,15 @@ export function initPurchases(): Promise<boolean> {
 
 /** Asks the store whether Pro is owned and records the answer. Unreachable leaves the status as it was. */
 export async function refreshEntitlement(): Promise<EntitlementResult> {
+  const seq = ++entitlementSeq;
   try {
     if (!(await initPurchases())) return 'unreachable';
     const purchases = await getAvailablePurchases({ onlyIncludeActiveItemsIOS: true });
     const result = purchases.some(isActivePro) ? 'yes' : 'no';
+    if (seq !== entitlementSeq) {
+      // Superseded by a newer query or an unlock, which own the status.
+      return useProStore.getState().status === 'yes' ? 'yes' : result;
+    }
     await useProStore.getState().setStatus(result);
     return result;
   } catch {
@@ -97,6 +113,9 @@ export async function fetchProPrice(): Promise<string | null> {
 export async function buyPro(): Promise<BuyResult> {
   if (!(await initPurchases())) return 'failed';
   const store = useProStore.getState();
+  // A declined or expired Ask to Buy request never reports back, so each new
+  // attempt starts clean; StoreKit says again if the request is still waiting.
+  store.setPending(false);
   try {
     const result = await requestPurchase({
       request: { apple: { sku: PRO_PRODUCT_ID } },
@@ -105,7 +124,7 @@ export async function buyPro(): Promise<BuyResult> {
     const purchases = result == null ? [] : Array.isArray(result) ? result : [result];
     const pro = purchases.find((p) => p.productId === PRO_PRODUCT_ID);
     if (pro && isActivePro(pro)) {
-      await store.setStatus('yes');
+      await unlock();
       return 'purchased';
     }
     if (pro?.purchaseState === 'pending') {

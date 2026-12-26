@@ -37,7 +37,10 @@ export const useProStore = create<ProState>((set) => ({
     set(status === 'yes'
       ? { status, lastKnown: true, pending: false }
       : { status, lastKnown: false });
-    await AsyncStorage.setItem(PRO_KEY, status);
+    // A failed write must not undo the answer: a purchase is still a purchase.
+    await AsyncStorage.setItem(PRO_KEY, status).catch((e) =>
+      console.warn('Failed to cache the Pro status; the App Store is asked again next launch', e),
+    );
   },
 
   setPending: (pending) => set({ pending }),

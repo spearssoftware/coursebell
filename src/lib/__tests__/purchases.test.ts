@@ -78,16 +78,31 @@ describe('purchase updates', () => {
     expect(iap.finishTransaction).not.toHaveBeenCalled();
   });
 
-  it('rechecks the entitlement when a revocation arrives', async () => {
-    const { iap, purchases, useProStore, isPro } = load();
-    await useProStore.getState().setStatus('yes');
-    await purchases.initPurchases();
+  it('listens before connecting, so transactions replayed during the connection are caught', async () => {
+    const { iap, purchases, isPro } = load();
+    iap.initConnection.mockImplementationOnce(async () => {
+      iap.__emitPurchaseUpdate(purchase());
+      return true;
+    });
 
-    iap.__emitPurchaseUpdate(purchase({ revocationDateIOS: 1_800_000_000_000 }));
+    await purchases.initPurchases();
     await flush();
 
-    expect(iap.getAvailablePurchases).toHaveBeenCalled();
-    expect(isPro()).toBe(false);
+    expect(isPro()).toBe(true);
+    expect(iap.finishTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('still finishes the transaction when caching the status fails', async () => {
+    const { storage, iap, purchases, isPro } = load();
+    jest.spyOn(storage, 'setItem').mockRejectedValue(new Error('disk full'));
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await purchases.initPurchases();
+
+    iap.__emitPurchaseUpdate(purchase());
+    await flush();
+
+    expect(isPro()).toBe(true);
+    expect(iap.finishTransaction).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -122,6 +137,41 @@ describe('refreshEntitlement', () => {
   });
 });
 
+describe('stale entitlement answers', () => {
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((r) => { resolve = r; });
+    return { promise, resolve };
+  }
+
+  it('do not relock Pro after a purchase made while a refresh was in flight', async () => {
+    const { iap, purchases, isPro } = load();
+    const held = deferred<unknown[]>();
+    iap.getAvailablePurchases.mockReturnValueOnce(held.promise);
+    iap.requestPurchase.mockResolvedValueOnce(purchase());
+
+    const refresh = purchases.refreshEntitlement();
+    expect(await purchases.buyPro()).toBe('purchased');
+    held.resolve([]);
+
+    expect(await refresh).toBe('yes');
+    expect(isPro()).toBe(true);
+  });
+
+  it('do not overwrite the answer to a newer refresh', async () => {
+    const { iap, purchases, useProStore } = load();
+    const older = deferred<unknown[]>();
+    iap.getAvailablePurchases.mockReturnValueOnce(older.promise).mockResolvedValueOnce([]);
+
+    const first = purchases.refreshEntitlement();
+    expect(await purchases.refreshEntitlement()).toBe('no');
+    older.resolve([purchase()]);
+    await first;
+
+    expect(useProStore.getState().status).toBe('no');
+  });
+});
+
 describe('fetchProPrice', () => {
   it('returns the localized price', async () => {
     const { iap, purchases } = load();
@@ -147,6 +197,25 @@ describe('buyPro', () => {
 
     expect(await purchases.buyPro()).toBe('purchased');
     expect(iap.requestPurchase).toHaveBeenCalledWith({ request: { apple: { sku: PRO } }, type: 'in-app' });
+    expect(isPro()).toBe(true);
+  });
+
+  it('clears an earlier Ask to Buy wait when the user tries again', async () => {
+    const { iap, purchases, useProStore } = load();
+    useProStore.getState().setPending(true);
+    iap.requestPurchase.mockRejectedValueOnce({ code: 'user-cancelled' });
+
+    expect(await purchases.buyPro()).toBe('cancelled');
+    expect(useProStore.getState().pending).toBe(false);
+  });
+
+  it('reports purchased even when caching the status fails', async () => {
+    const { storage, iap, purchases, isPro } = load();
+    jest.spyOn(storage, 'setItem').mockRejectedValue(new Error('disk full'));
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    iap.requestPurchase.mockResolvedValueOnce(purchase());
+
+    expect(await purchases.buyPro()).toBe('purchased');
     expect(isPro()).toBe(true);
   });
 

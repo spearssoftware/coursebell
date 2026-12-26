@@ -93,6 +93,20 @@ describe('ProScreen', () => {
     expect(screen.queryByText('Waiting for approval.')).toBeNull();
   });
 
+  it('lets the user try again while waiting, since a declined request never reports back', async () => {
+    mockBuy.mockImplementation(async () => {
+      useProStore.getState().setPending(true);
+      return 'pending';
+    });
+    await renderLoaded();
+    fireEvent.press(screen.getByText('Unlock Pro — $4.99'));
+    await screen.findByText('Waiting for approval.');
+
+    fireEvent.press(screen.getByText('Unlock Pro — $4.99'));
+
+    await waitFor(() => expect(mockBuy).toHaveBeenCalledTimes(2));
+  });
+
   it('disables the button when the store is unavailable', async () => {
     mockPrice.mockResolvedValue(null);
     render(<ProScreen />);

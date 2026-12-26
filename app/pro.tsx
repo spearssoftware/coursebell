@@ -122,9 +122,9 @@ export default function ProScreen() {
         </View>
       ) : (
         <TouchableOpacity
-          style={[styles.buyButton, (busy || !price || pending) && styles.buyButtonDisabled]}
+          style={[styles.buyButton, (busy || !price) && styles.buyButtonDisabled]}
           onPress={handleBuy}
-          disabled={busy || !price || pending}
+          disabled={busy || !price}
           activeOpacity={0.8}
         >
           {busy || price === undefined ? (
