@@ -1,6 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react-native';
 import { useAudioPlayer } from 'expo-audio';
 import { useSettingsStore } from '../../../src/store/settings-store';
+import { useProStore } from '../../../src/store/pro-store';
 
 jest.mock('../../../src/lib/bell-engine', () => ({
   scheduleBellNotifications: jest.fn(),
@@ -15,7 +16,10 @@ const defaultBellSounds = {
   end: 'school-bell' as const,
 };
 
+const initialPro = useProStore.getState();
+
 afterEach(() => {
+  useProStore.setState(initialPro, true);
   useSettingsStore.setState({
     bellSounds: defaultBellSounds,
     warningMinutes: 2,
@@ -95,5 +99,31 @@ describe('SettingsScreen', () => {
     render(<SettingsScreen />);
 
     expect(screen.getByText('v1.0.0')).toBeTruthy();
+  });
+
+  it('offers Pro as the first row, reading Unlock for a free user (AC 13)', () => {
+    useProStore.setState({ status: 'no', lastKnown: false });
+
+    render(<SettingsScreen />);
+
+    expect(screen.getByText('CourseBell Pro')).toBeTruthy();
+    expect(screen.getByText('Unlock')).toBeTruthy();
+    expect(screen.queryByText('Unlocked')).toBeNull();
+  });
+
+  it('reads Unlocked for a Pro user (AC 13)', () => {
+    useProStore.setState({ status: 'yes', lastKnown: true });
+
+    render(<SettingsScreen />);
+
+    expect(screen.getByText('Unlocked')).toBeTruthy();
+  });
+
+  it('reads Unlocked while the store is unknown but last said yes (AC 14)', () => {
+    useProStore.setState({ status: 'unknown', lastKnown: true });
+
+    render(<SettingsScreen />);
+
+    expect(screen.getByText('Unlocked')).toBeTruthy();
   });
 });

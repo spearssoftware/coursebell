@@ -7,6 +7,8 @@ import { setAudioModeAsync } from 'expo-audio';
 import { scheduleBellNotifications } from '../src/lib/bell-engine';
 import { msUntilNextMidnight } from '../src/lib/time-utils';
 import { registerBellRefreshTask } from '../src/bell-refresh-task';
+import { refreshEntitlement } from '../src/lib/purchases';
+import { useProStore } from '../src/store/pro-store';
 import { useScheduleStore } from '../src/store/schedule-store';
 import { useSettingsStore } from '../src/store/settings-store';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
@@ -71,11 +73,14 @@ export default function RootLayout() {
   const loadSettings = useSettingsStore((s) => s.loadSettings);
   const isSettingsLoaded = useSettingsStore((s) => s.isLoaded);
   const hasCompletedOnboarding = useSettingsStore((s) => s.hasCompletedOnboarding);
+  const loadPro = useProStore((s) => s.loadPro);
+  const isProLoaded = useProStore((s) => s.isLoaded);
 
   useEffect(() => {
     loadData();
     loadHistory();
     loadSettings();
+    loadPro();
     // Otherwise the audio session keeps iOS's default soloAmbient category and
     // sound previews are muted by the ring/silent switch. Only sets the
     // category — the session is activated on playback, and the default
@@ -85,7 +90,20 @@ export default function RootLayout() {
     );
   }, []);
 
-  if (!isScheduleLoaded || !isSettingsLoaded) {
+  // Asks the App Store once the cached answer is loaded, and again whenever the
+  // app becomes active, which picks up refunds, revoked Family Sharing, Ask to
+  // Buy approvals and purchases restored on another device. Separate from BellScheduler, which mounts only after
+  // onboarding and is rebuilt on every schedule edit.
+  useEffect(() => {
+    if (!isProLoaded) return;
+    refreshEntitlement();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refreshEntitlement();
+    });
+    return () => sub.remove();
+  }, [isProLoaded]);
+
+  if (!isScheduleLoaded || !isSettingsLoaded || !isProLoaded) {
     return (
       <View style={styles.loading}>
         <ActivityIndicator size="large" color={colors.primary} />
@@ -135,6 +153,14 @@ export default function RootLayout() {
           <Stack.Screen
             name="import"
             options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="pro"
+            options={{
+              presentation: 'card',
+              headerTitle: 'CourseBell Pro',
+              headerBackTitle: 'Back',
+            }}
           />
         </Stack>
       </ErrorBoundary>

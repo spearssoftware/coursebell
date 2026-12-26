@@ -4,10 +4,15 @@ import { setAudioModeAsync } from 'expo-audio';
 import { scheduleBellNotifications } from '../../src/lib/bell-engine';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { useSettingsStore } from '../../src/store/settings-store';
+import { useProStore } from '../../src/store/pro-store';
 
 jest.mock('../../src/lib/bell-engine', () => ({
   scheduleBellNotifications: jest.fn(() => Promise.resolve()),
   requestNotificationPermissions: jest.fn(() => Promise.resolve(true)),
+}));
+
+jest.mock('../../src/lib/purchases', () => ({
+  refreshEntitlement: jest.fn(() => Promise.resolve('no')),
 }));
 
 jest.mock('../../src/bell-refresh-task', () => ({
@@ -16,10 +21,12 @@ jest.mock('../../src/bell-refresh-task', () => ({
 
 import RootLayout from '../_layout';
 import { registerBellRefreshTask } from '../../src/bell-refresh-task';
+import { refreshEntitlement } from '../../src/lib/purchases';
 
 const mockSchedule = scheduleBellNotifications as jest.Mock;
 const initialSchedule = useScheduleStore.getState();
 const initialSettings = useSettingsStore.getState();
+const initialPro = useProStore.getState();
 
 // setImmediate stays real: React Native's StatusBar keeps its pending immediate
 // in static state and hands it to clearImmediate on the next mount. A fake
@@ -34,6 +41,7 @@ const emitAppState = (state: string) => act(() => appStateListeners.forEach((l) 
 function loadStores(hasCompletedOnboarding: boolean) {
   useScheduleStore.setState({ loadData: jest.fn(), loadHistory: jest.fn(), isLoaded: true });
   useSettingsStore.setState({ loadSettings: jest.fn(), isLoaded: true, hasCompletedOnboarding });
+  useProStore.setState({ loadPro: jest.fn(), isLoaded: true });
 }
 
 beforeEach(() => {
@@ -54,6 +62,7 @@ afterEach(() => {
   jest.restoreAllMocks();
   useScheduleStore.setState(initialSchedule, true);
   useSettingsStore.setState(initialSettings, true);
+  useProStore.setState(initialPro, true);
 });
 
 describe('RootLayout', () => {
@@ -164,5 +173,25 @@ describe('RootLayout', () => {
 
     expect(mockSchedule).not.toHaveBeenCalled();
     expect(registerBellRefreshTask).not.toHaveBeenCalled();
+  });
+
+  it('waits for the cached Pro status before showing the app', () => {
+    loadStores(true);
+    useProStore.setState({ isLoaded: false });
+
+    render(<RootLayout />);
+
+    expect(mockSchedule).not.toHaveBeenCalled();
+    expect(refreshEntitlement).not.toHaveBeenCalled();
+  });
+
+  it('asks the App Store for Pro status on launch and whenever the app becomes active', () => {
+    loadStores(false);
+    render(<RootLayout />);
+    expect(refreshEntitlement).toHaveBeenCalledTimes(1);
+
+    emitAppState('inactive');
+    emitAppState('active');
+    expect(refreshEntitlement).toHaveBeenCalledTimes(2);
   });
 });
