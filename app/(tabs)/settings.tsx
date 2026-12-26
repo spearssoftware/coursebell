@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSettingsStore } from '../../src/store/settings-store';
 import { selectIsPro, useProStore } from '../../src/store/pro-store';
+import { isProOffered } from '../../src/components/ProLock';
 import { requestNotificationPermissions } from '../../src/lib/bell-engine';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
 import { BELL_SOUND_IDS, BELL_SOUND_LABELS } from '../../src/types';
@@ -103,25 +104,27 @@ export default function SettingsScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Pro</Text>
-        <View style={styles.card}>
-          <TouchableOpacity
-            style={styles.row}
-            onPress={() => router.push('/pro')}
-            activeOpacity={0.6}
-          >
-            <View style={styles.rowContent}>
-              <Ionicons name="star-outline" size={20} color={colors.text} />
-              <Text style={styles.rowLabel}>CourseBell Pro</Text>
-            </View>
-            <View style={styles.rowContent}>
-              <Text style={styles.versionText}>{isPro ? 'Unlocked' : 'Unlock'}</Text>
-              <Ionicons name="chevron-forward" size={16} color={colors.textTertiary} />
-            </View>
-          </TouchableOpacity>
+      {isProOffered() && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Pro</Text>
+          <View style={styles.card}>
+            <TouchableOpacity
+              style={styles.row}
+              onPress={() => router.push('/pro')}
+              activeOpacity={0.6}
+            >
+              <View style={styles.rowContent}>
+                <Ionicons name="star-outline" size={20} color={colors.text} />
+                <Text style={styles.rowLabel}>CourseBell Pro</Text>
+              </View>
+              <View style={styles.rowContent}>
+                <Text style={styles.versionText}>{isPro ? 'Unlocked' : 'Unlock'}</Text>
+                <Ionicons name="chevron-forward" size={16} color={colors.textTertiary} />
+              </View>
+            </TouchableOpacity>
+          </View>
         </View>
-      </View>
+      )}
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Notifications</Text>

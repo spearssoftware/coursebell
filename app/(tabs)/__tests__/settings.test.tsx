@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { render, screen, fireEvent } from '@testing-library/react-native';
 import { useAudioPlayer } from 'expo-audio';
 import { useSettingsStore } from '../../../src/store/settings-store';
@@ -19,6 +20,7 @@ const defaultBellSounds = {
 const initialPro = useProStore.getState();
 
 afterEach(() => {
+  jest.restoreAllMocks();
   useProStore.setState(initialPro, true);
   useSettingsStore.setState({
     bellSounds: defaultBellSounds,
@@ -128,5 +130,16 @@ describe('SettingsScreen', () => {
     render(<SettingsScreen />);
 
     expect(screen.getByText('Unlocked')).toBeTruthy();
+  });
+
+  it('has no Pro row on Android, where Pro is not offered', () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    useProStore.setState({ status: 'no', lastKnown: false });
+
+    render(<SettingsScreen />);
+
+    expect(screen.queryByText('CourseBell Pro')).toBeNull();
+    expect(screen.queryByText('Unlock')).toBeNull();
+    expect(screen.getByText('Notifications')).toBeTruthy();
   });
 });
