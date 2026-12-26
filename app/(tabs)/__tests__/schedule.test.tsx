@@ -226,6 +226,14 @@ describe('ScheduleScreen', () => {
       expect(push).toHaveBeenCalledWith('/calendar');
     });
 
+    it('is hidden for a free user on Android, where Pro is not offered', () => {
+      jest.replaceProperty(Platform, 'OS', 'android');
+      useProStore.setState({ status: 'no', lastKnown: false });
+      render(<ScheduleScreen />);
+
+      expect(screen.queryByText('Calendar')).toBeNull();
+    });
+
     it('opens the calendar for Pro, unlocked', () => {
       useProStore.setState({ status: 'yes', lastKnown: true });
       render(<ScheduleScreen />);
