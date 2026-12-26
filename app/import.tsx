@@ -3,12 +3,15 @@ import { Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useScheduleStore } from '../src/store/schedule-store';
 import { useSettingsStore } from '../src/store/settings-store';
-import { decodeSchedule } from '../src/lib/qr-codec';
+import { decodeShare } from '../src/lib/qr-codec';
+import { fromBinary } from '../src/lib/base64';
+import { isProNow } from '../src/components/ProLock';
+import { importedDayCount, importedMessage } from '../src/lib/share-import';
 
 export default function ImportScreen() {
   const { data } = useLocalSearchParams<{ data: string }>();
   const router = useRouter();
-  const importSchedule = useScheduleStore((s) => s.importSchedule);
+  const importShared = useScheduleStore((s) => s.importShared);
   const setWarningMinutes = useSettingsStore((s) => s.setWarningMinutes);
 
   useEffect(() => {
@@ -22,6 +25,8 @@ export default function ImportScreen() {
     let decoded: string;
     try {
       decoded = atob(decodeURIComponent(data));
+      // Version 3 links carry UTF-8; version 2 links are plain ASCII.
+      if (decoded.startsWith('3|')) decoded = fromBinary(decoded);
     } catch {
       Alert.alert('Invalid Link', 'Could not decode schedule data.', [
         { text: 'OK', onPress: () => router.replace('/') },
@@ -29,7 +34,7 @@ export default function ImportScreen() {
       return;
     }
 
-    const result = decodeSchedule(decoded);
+    const result = decodeShare(decoded);
     if (!result) {
       Alert.alert('Invalid Link', 'This link does not contain a valid CourseBell schedule.', [
         { text: 'OK', onPress: () => router.replace('/') },
@@ -37,7 +42,7 @@ export default function ImportScreen() {
       return;
     }
 
-    const dayCount = result.days.filter((d) => d.periods.length > 0).length;
+    const dayCount = importedDayCount(result);
     Alert.alert(
       'Import Schedule',
       `Found schedule with ${dayCount} day(s) configured.\n\nThis will replace your current schedule.`,
@@ -46,9 +51,10 @@ export default function ImportScreen() {
         {
           text: 'Import',
           onPress: async () => {
-            await importSchedule(result.days);
+            const pro = isProNow();
+            await importShared(result, { isPro: pro, source: 'link' });
             setWarningMinutes(result.warningMinutes);
-            Alert.alert('Imported!', 'Schedule has been imported successfully.', [
+            Alert.alert('Imported!', importedMessage(result, pro), [
               { text: 'OK', onPress: () => router.replace('/') },
             ]);
           },

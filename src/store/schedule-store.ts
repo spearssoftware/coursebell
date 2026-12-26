@@ -3,6 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { generateId } from '../lib/id';
 import { dataEnds as holidayDataEnds, holidaysBetween } from '../lib/holidays';
 import { dateKey } from '../lib/time-utils';
+import { flattenForFree } from '../lib/qr-codec';
+import type { DecodedShare } from '../lib/qr-codec';
 import type {
   ChoiceWeekday,
   DateOverride,
@@ -13,6 +15,7 @@ import type {
   ScheduleSnapshot,
   WeekdayChoices,
 } from '../types';
+import { isChoiceWeekday } from '../types';
 
 // @classhop/days keeps the shape it had before Pro; Pro data lives in its own
 // keys so an existing schedule is never rewritten by an update.
@@ -63,10 +66,6 @@ export function dayTypeNameError(name: string, dayTypes: DayType[], exceptId?: s
     (t) => t.id !== exceptId && t.name.trim().toLowerCase() === trimmed.toLowerCase(),
   );
   return taken ? 'A day type with that name already exists.' : null;
-}
-
-function isChoiceWeekday(day: number): day is ChoiceWeekday {
-  return day >= 1 && day <= 5;
 }
 
 async function persistDays(days: DaySchedule[]) {
@@ -182,6 +181,12 @@ interface ScheduleState extends ProScheduleData {
   deletePeriod: (dayOfWeek: number, periodId: string) => Promise<void>;
   copyDay: (fromDay: number, toDay: number) => Promise<void>;
   importSchedule: (days: DaySchedule[]) => Promise<void>;
+  /**
+   * Imports a decoded share code. Version 2, or any code for a free user, sets
+   * the regular week only. Version 3 for Pro replaces weekdays, day types and
+   * choices; a link also replaces dates, while a QR code keeps the importer's.
+   */
+  importShared: (decoded: DecodedShare, options: { isPro: boolean; source: 'qr' | 'link' }) => Promise<void>;
   restoreSnapshot: (id: string) => Promise<void>;
   clearHistory: () => Promise<void>;
 
@@ -227,6 +232,21 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
     const choices = { ...get().weekdayChoices };
     if (isChoiceWeekday(dayOfWeek)) delete choices[dayOfWeek];
     return choices;
+  };
+
+  /**
+   * The importer's dates, kept through a QR import. Imported day types get new
+   * ids, so each day-type date is pointed at the imported day type with the
+   * same name; a date whose day type has no match is dropped.
+   */
+  const keepOverridesFor = (imported: DayType[]): DateOverride[] => {
+    const byName = new Map(imported.map((t) => [t.name.trim().toLowerCase(), t.id]));
+    const oldNames = new Map(get().dayTypes.map((t) => [t.id, t.name.trim().toLowerCase()]));
+    return get().overrides.flatMap((o) => {
+      if (o.kind !== 'day-type') return [o];
+      const id = byName.get(oldNames.get(o.dayTypeId ?? '') ?? '');
+      return id ? [{ ...o, dayTypeId: id }] : [];
+    });
   };
 
   /**
@@ -346,6 +366,17 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
       // types and date overrides are kept.
       set({ days: merged, weekdayChoices: {}, history });
       await persistTogether({ days: merged, weekdayChoices: {} });
+    },
+
+    importShared: async (decoded, { isPro, source }) => {
+      if (decoded.version === 2) return get().importSchedule(decoded.days);
+      if (!isPro) return get().importSchedule(flattenForFree(decoded));
+
+      const history = await takeSnapshot('Before importing schedule', get());
+      const days = emptyWeek().map((empty) => decoded.days.find((d) => d.dayOfWeek === empty.dayOfWeek) ?? empty);
+      const overrides = source === 'link' ? decoded.overrides : keepOverridesFor(decoded.dayTypes);
+      set({ days, dayTypes: decoded.dayTypes, weekdayChoices: decoded.weekdayChoices, overrides, history });
+      await persistTogether({ days, dayTypes: decoded.dayTypes, weekdayChoices: decoded.weekdayChoices, overrides });
     },
 
     restoreSnapshot: async (id) => {

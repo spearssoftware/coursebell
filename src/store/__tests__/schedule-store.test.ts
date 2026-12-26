@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { dayTypeNameError, useScheduleStore } from '../schedule-store';
 import { resolveDay } from '../../lib/day-resolver';
-import { decodeSchedule, encodeSchedule } from '../../lib/qr-codec';
+import { decodeSchedule, decodeShare, encodeSchedule, encodeShare } from '../../lib/qr-codec';
 import { parseDateKey } from '../../lib/time-utils';
 import type { DateOverride, Period, ScheduleSnapshot } from '../../types';
 
@@ -710,5 +710,95 @@ describe('date overrides', () => {
 
     await useScheduleStore.getState().restoreSnapshot(useScheduleStore.getState().history[0].id);
     expect(useScheduleStore.getState().overrides.map((o) => o.date)).toEqual(['2027-03-03', '2027-03-04']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Sharing: importShared
+// ---------------------------------------------------------------------------
+describe('importShared', () => {
+  const p = (label: string): Period => ({
+    id: `p-${label}`, label, startTime: '08:00', endTime: '08:50', sortOrder: 0,
+    bellAtStart: true, bellAtEnd: false, bellBeforeEnd: false,
+  });
+  const mine = {
+    dayTypes: [
+      { id: 'old-exam', name: 'Exam Day', periods: [p('Old exam')] },
+      { id: 'old-gone', name: 'Assembly', periods: [] },
+    ],
+    weekdayChoices: { 3: 'old-exam' } as const,
+    overrides: [
+      { date: '2027-01-18', kind: 'no-school' as const, label: 'MLK', source: 'holiday' as const },
+      { date: '2027-02-01', kind: 'day-type' as const, dayTypeId: 'old-exam', source: 'manual' as const },
+      { date: '2027-02-02', kind: 'day-type' as const, dayTypeId: 'old-gone', source: 'manual' as const },
+    ],
+  };
+  const shared = () =>
+    decodeShare(
+      encodeShare(
+        {
+          days: [{ dayOfWeek: 1, periods: [{ ...p('Mon'), colour: 'blue' as const }] }],
+          dayTypes: [{ id: 'x', name: ' exam day ', periods: [p('New exam')] }],
+          weekdayChoices: { 2: 'x' },
+          overrides: [{ date: '2027-05-05', kind: 'day-type', dayTypeId: 'x', source: 'manual' }],
+          warningMinutes: 4,
+        },
+        { isPro: true, includeOverrides: true },
+      )!,
+    )!;
+
+  beforeEach(() => {
+    useScheduleStore.setState({ days: emptyWeek(), ...mine, history: [] });
+  });
+
+  it('imports version 2 as the week only, keeping day types and dates', async () => {
+    const decoded = decodeShare(encodeSchedule([{ dayOfWeek: 2, periods: [p('Tue')] }], 5))!;
+
+    await useScheduleStore.getState().importShared(decoded, { isPro: true, source: 'link' });
+
+    const state = useScheduleStore.getState();
+    expect(state.days[2].periods.map((x) => x.label)).toEqual(['Tue']);
+    expect(state.weekdayChoices).toEqual({});
+    expect(state.dayTypes).toEqual(mine.dayTypes);
+    expect(state.overrides).toEqual(mine.overrides);
+  });
+
+  it('gives a free user the flattened week from version 3, keeping their stored Pro data', async () => {
+    await useScheduleStore.getState().importShared(shared(), { isPro: false, source: 'qr' });
+
+    const state = useScheduleStore.getState();
+    expect(state.days.map((d) => d.periods.map((x) => x.label))).toEqual([[], ['Mon'], ['New exam'], [], [], [], []]);
+    expect(state.days[1].periods[0]).not.toHaveProperty('colour');
+    expect(state.dayTypes).toEqual(mine.dayTypes);
+    expect(state.overrides).toEqual(mine.overrides);
+    expect(state.history).toHaveLength(1);
+  });
+
+  it('replaces everything for Pro from a link', async () => {
+    const decoded = shared();
+
+    await useScheduleStore.getState().importShared(decoded, { isPro: true, source: 'link' });
+
+    const state = useScheduleStore.getState();
+    expect(state.days[1].periods[0]).toMatchObject({ label: 'Mon', colour: 'blue' });
+    expect(state.dayTypes).toEqual(decoded.dayTypes);
+    expect(state.weekdayChoices).toEqual({ 2: decoded.dayTypes[0].id });
+    expect(state.overrides).toEqual([{ date: '2027-05-05', kind: 'day-type', dayTypeId: decoded.dayTypes[0].id, source: 'manual' }]);
+    expect(state.history).toHaveLength(1);
+    expect(JSON.parse((await mockAsyncStorage.getItem('@classhop/date-overrides'))!)).toEqual(state.overrides);
+  });
+
+  it('keeps the importer’s dates from a QR code, re-pointed to imported day types by name', async () => {
+    const decoded = shared();
+
+    await useScheduleStore.getState().importShared(decoded, { isPro: true, source: 'qr' });
+
+    const state = useScheduleStore.getState();
+    expect(state.dayTypes).toEqual(decoded.dayTypes);
+    expect(state.overrides).toEqual([
+      mine.overrides[0],
+      { ...mine.overrides[1], dayTypeId: decoded.dayTypes[0].id },
+    ]);
+    expect(resolveDay(parseDateKey('2027-02-01'), { ...state, isPro: true })).toMatchObject({ kind: 'day-type', name: ' exam day ' });
   });
 });

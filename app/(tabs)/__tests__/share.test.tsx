@@ -1,0 +1,153 @@
+import { Alert, Share } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { useScheduleStore } from '../../../src/store/schedule-store';
+import { useSettingsStore } from '../../../src/store/settings-store';
+import { useProStore } from '../../../src/store/pro-store';
+import { decodeShare, encodeSchedule, encodeShare } from '../../../src/lib/qr-codec';
+import { fromBase64Utf8 } from '../../../src/lib/base64';
+import type { Period } from '../../../src/types';
+
+jest.mock('react-native-qrcode-svg', () => {
+  const { Text } = require('react-native');
+  return ({ value }: { value: string }) => <Text testID="qr">{value}</Text>;
+});
+let scan: ((e: { data: string }) => void) | undefined;
+jest.mock('expo-camera', () => ({
+  useCameraPermissions: () => [{ granted: true }, jest.fn()],
+  CameraView: ({ onBarcodeScanned }: { onBarcodeScanned?: (e: { data: string }) => void }) => {
+    scan = onBarcodeScanned;
+    return null;
+  },
+}));
+
+import ShareScreen from '../share';
+
+const initialPro = useProStore.getState();
+const p = (label: string, extra: Partial<Period> = {}): Period => ({
+  id: `p-${label}`, label, startTime: '08:00', endTime: '08:50', sortOrder: 0,
+  bellAtStart: true, bellAtEnd: false, bellBeforeEnd: false, ...extra,
+});
+const week = (byDay: Record<number, Period[]>) =>
+  [0, 1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({ dayOfWeek, periods: byDay[dayOfWeek] ?? [] }));
+const proData = {
+  days: week({ 1: [p('Mon')] }),
+  dayTypes: [{ id: 'dt', name: 'Early | Release', periods: [p('Early')] }],
+  weekdayChoices: { 2: 'dt' },
+  overrides: [{ date: '2027-01-18', kind: 'no-school' as const, label: 'MLK, Jr. Day', source: 'holiday' as const }],
+};
+const setPro = (yes: boolean) =>
+  useProStore.setState({ ...initialPro, status: yes ? 'yes' : 'no', lastKnown: yes, isLoaded: true }, true);
+const qrValue = () => screen.getByTestId('qr').props.children as string;
+
+beforeEach(() => {
+  jest.restoreAllMocks();
+  scan = undefined;
+  useScheduleStore.setState({ days: week({}), dayTypes: [], weekdayChoices: {}, overrides: [], history: [], isLoaded: true });
+  useSettingsStore.setState({ warningMinutes: 3 });
+  setPro(false);
+});
+
+describe('Share tab', () => {
+  it('shows a free user the v1.1.1 code and link even with stored Pro data (AC 16, 32)', async () => {
+    useScheduleStore.setState(proData);
+    const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });
+    render(<ShareScreen />);
+
+    expect(qrValue()).toBe(encodeSchedule(proData.days, 3));
+    expect(screen.queryByText('Calendar dates are only included in Share Link.')).toBeNull();
+    await act(async () => fireEvent.press(screen.getByText('Share Link')));
+
+    const url = share.mock.calls[0][0].message!;
+    expect(atob(decodeURIComponent(url.split('data=')[1]))).toBe(encodeSchedule(proData.days, 3));
+  });
+
+  it('shows Pro a version 3 code without dates and a link with them (AC 17)', async () => {
+    setPro(true);
+    useScheduleStore.setState(proData);
+    const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });
+    render(<ShareScreen />);
+
+    expect(decodeShare(qrValue())).toMatchObject({ version: 3, overrides: [] });
+    expect(screen.getByText('Calendar dates are only included in Share Link.')).toBeTruthy();
+    await act(async () => fireEvent.press(screen.getByText('Share Link')));
+
+    const link = fromBase64Utf8(decodeURIComponent(share.mock.calls[0][0].message!.split('data=')[1]));
+    expect(decodeShare(link)!.overrides).toEqual([proData.overrides[0]]);
+  });
+
+  it('shares a Pro schedule made only of day types', () => {
+    setPro(true);
+    useScheduleStore.setState({ dayTypes: proData.dayTypes, weekdayChoices: proData.weekdayChoices });
+    render(<ShareScreen />);
+
+    expect(qrValue().startsWith('3|')).toBe(true);
+    expect(screen.queryByText('Nothing to share')).toBeNull();
+  });
+
+  it('says there is nothing to share without periods', () => {
+    render(<ShareScreen />);
+    expect(screen.getByText('Nothing to share')).toBeTruthy();
+  });
+
+  it('shows the too-large message for a long version 3 code only', () => {
+    setPro(true);
+    const many = Array.from({ length: 30 }, (_, i) => ({ id: `t${i}`, name: `Type ${i}`, periods: [p(`Period ${i}`), p(`Other ${i}`)] }));
+    useScheduleStore.setState({ dayTypes: many });
+    render(<ShareScreen />);
+
+    expect(screen.queryByTestId('qr')).toBeNull();
+    expect(screen.getByText('Schedule is too large to display as a QR code. Use Share Link instead.')).toBeTruthy();
+  });
+});
+
+describe('QR import', () => {
+  const scanCode = (data: string) => {
+    render(<ShareScreen />);
+    fireEvent.press(screen.getByText('Import'));
+    act(() => scan!({ data }));
+  };
+  const confirm = async (alert: jest.SpyInstance) => {
+    const importButton = alert.mock.calls[0][2].find((b: { text: string }) => b.text === 'Import');
+    await act(async () => importButton.onPress());
+    act(() => jest.runOnlyPendingTimers());
+  };
+
+  beforeEach(() => jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] }));
+  afterEach(() => jest.useRealTimers());
+
+  it('gives a free user the flattened week and says what needs Pro (AC 31)', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const code = encodeShare({ ...proData, warningMinutes: 4 }, { isPro: true, includeOverrides: false })!;
+    scanCode(code);
+
+    expect(alert).toHaveBeenCalledWith('Import Schedule', expect.stringContaining('Found schedule with 2 day(s) configured.'), expect.any(Array));
+    await confirm(alert);
+
+    expect(useScheduleStore.getState().days.map((d) => d.periods.map((x) => x.label))).toEqual([[], ['Mon'], ['Early'], [], [], [], []]);
+    expect(useScheduleStore.getState().dayTypes).toEqual([]);
+    expect(useSettingsStore.getState().warningMinutes).toBe(4);
+    expect(alert).toHaveBeenLastCalledWith('Imported!', 'Imported the weekly schedule. Day types and calendar dates need CourseBell Pro.');
+  });
+
+  it('gives Pro the day types and keeps their dates, with the usual message', async () => {
+    setPro(true);
+    useScheduleStore.setState({ overrides: proData.overrides });
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    scanCode(encodeShare({ ...proData, overrides: [], warningMinutes: 4 }, { isPro: true, includeOverrides: false })!);
+    await confirm(alert);
+
+    const state = useScheduleStore.getState();
+    expect(state.dayTypes.map((t) => t.name)).toEqual(['Early | Release']);
+    expect(state.overrides).toEqual(proData.overrides);
+    expect(alert).toHaveBeenLastCalledWith('Imported!', 'Schedule has been imported successfully.');
+  });
+
+  it('refuses a malformed version 3 code and changes nothing', () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    useScheduleStore.setState({ days: week({ 1: [p('Mine')] }) });
+    scanCode('3|[3,[[9,[]]],[],[],[]]');
+
+    expect(alert).toHaveBeenCalledWith('Invalid QR Code', 'This QR code does not contain a valid CourseBell schedule.', expect.any(Array));
+    expect(useScheduleStore.getState().days[1].periods.map((x) => x.label)).toEqual(['Mine']);
+  });
+});
