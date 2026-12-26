@@ -24,7 +24,7 @@ import {
 } from '../../src/lib/share-import';
 import { utf8Length } from '../../src/lib/base64';
 import { selectIsPro, useProStore } from '../../src/store/pro-store';
-import { isProNow } from '../../src/components/ProLock';
+import { isProNow, isProOffered } from '../../src/components/ProLock';
 import { EmptyState } from '../../src/components/EmptyState';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
 
@@ -68,7 +68,7 @@ export default function ShareScreen() {
           onPress: async () => {
             const pro = isProNow();
             if (nothingForFreeUser(result, pro)) {
-              Alert.alert('Nothing to Import', nothingForFreeMessage(), [
+              Alert.alert('Nothing to Import', nothingForFreeMessage(isProOffered()), [
                 { text: 'OK', onPress: () => { scanLock.current = false; setScanned(false); } },
               ]);
               return;
@@ -85,7 +85,7 @@ export default function ShareScreen() {
             setActiveTab('share');
             await setWarningMinutes(result.warningMinutes);
             setTimeout(() => {
-              Alert.alert('Imported!', importedMessage(result, pro));
+              Alert.alert('Imported!', importedMessage(result, pro, isProOffered()));
             }, 0);
           },
         },

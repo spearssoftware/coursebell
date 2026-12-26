@@ -1,5 +1,4 @@
 import { flattenForFree } from './qr-codec';
-import { isProOffered } from '../components/ProLock';
 import { fromBinary, toBase64Utf8 } from './base64';
 import type { DecodedShare } from './qr-codec';
 
@@ -13,12 +12,15 @@ export const MAX_QR_CHARS = 1200;
 export const importedDayCount = (decoded: DecodedShare) =>
   flattenForFree(decoded).filter((d) => d.periods.length > 0).length;
 
-/** The alert after an import; a free user is told what was left out, naming Pro only where it is offered. */
-export function importedMessage(decoded: DecodedShare, isPro: boolean): string {
+/**
+ * The alert after an import; a free user is told what was left out. Where Pro
+ * is not offered (Android) it says so without naming Pro or what was dropped.
+ */
+export function importedMessage(decoded: DecodedShare, isPro: boolean, proOffered: boolean): string {
   if (!decoded.hadProContent || isPro) return 'Schedule has been imported successfully.';
-  return isProOffered()
+  return proOffered
     ? 'Imported the weekly schedule. Day types and calendar dates need CourseBell Pro.'
-    : 'Imported the weekly schedule. Day types and calendar dates were left out.';
+    : 'Imported the weekly schedule. Some of its options were left out.';
 }
 
 export const IMPORT_FAILED = 'The schedule could not be saved. Please try again.';
@@ -27,10 +29,10 @@ export const IMPORT_FAILED = 'The schedule could not be saved. Please try again.
 export const nothingForFreeUser = (decoded: DecodedShare, isPro: boolean) =>
   !isPro && decoded.hadProContent && importedDayCount(decoded) === 0;
 
-export const nothingForFreeMessage = () =>
-  isProOffered()
+export const nothingForFreeMessage = (proOffered: boolean) =>
+  proOffered
     ? 'This schedule has only day types or calendar dates, which need CourseBell Pro.'
-    : 'This schedule has only day types or calendar dates, which CourseBell on Android doesn’t use.';
+    : 'This schedule has nothing this version of CourseBell can use.';
 
 /**
  * The link's query string for a share string. Version 2 stays plain btoa,

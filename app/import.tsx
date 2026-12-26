@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useScheduleStore } from '../src/store/schedule-store';
 import { useSettingsStore } from '../src/store/settings-store';
 import { decodeShare } from '../src/lib/qr-codec';
-import { isProNow } from '../src/components/ProLock';
+import { isProNow, isProOffered } from '../src/components/ProLock';
 import {
   IMPORT_FAILED,
   nothingForFreeMessage,
@@ -57,7 +57,7 @@ export default function ImportScreen() {
           onPress: async () => {
             const pro = isProNow();
             if (nothingForFreeUser(result, pro)) {
-              Alert.alert('Nothing to Import', nothingForFreeMessage(), [{ text: 'OK', onPress: () => router.replace('/') }]);
+              Alert.alert('Nothing to Import', nothingForFreeMessage(isProOffered()), [{ text: 'OK', onPress: () => router.replace('/') }]);
               return;
             }
             try {
@@ -68,7 +68,7 @@ export default function ImportScreen() {
               return;
             }
             setWarningMinutes(result.warningMinutes);
-            Alert.alert('Imported!', importedMessage(result, pro), [
+            Alert.alert('Imported!', importedMessage(result, pro, isProOffered()), [
               { text: 'OK', onPress: () => router.replace('/') },
             ]);
           },
