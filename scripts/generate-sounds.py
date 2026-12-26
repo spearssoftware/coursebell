@@ -206,3 +206,159 @@ for f, d in [(784, 0.05), (988, 0.05), (1175, 0.05), (1568, 0.22)]:
          vib_hz=(6.0 if d > 0.1 else 0), vib_depth=0.01)
     t += d
 write_wav('eight_bit', buf, peak_dbfs=-5.0)
+
+# ============ PRO SOUNDS ============
+# Appended after the free sounds: the RNG runs in sequence, so adding sounds
+# here leaves the files above byte-for-byte unchanged.
+
+# Church bell: two slow strikes of a large tuned bell (hum, prime, tierce,
+# quint, nominal)
+DUR = 3.8
+buf = new(DUR)
+for st in (0.0, 1.5):
+    bell_strike(buf, st, 330, 0.9, [0.5, 1.0, 1.19, 1.5, 2.0, 2.5, 3.0],
+                [1.6, 1.1, 0.9, 0.7, 0.6, 0.4, 0.3], max_dur=DUR - st)
+write_wav('church_bell', buf, fade_out=0.6)
+
+# Hand bell: three bright, clean strikes
+DUR = 2.6
+buf = new(DUR)
+for st in (0.0, 0.42, 0.84):
+    bell_strike(buf, st, 880, 0.8, [1.0, 2.0, 3.01, 4.2, 5.4],
+                [0.8, 0.5, 0.35, 0.22, 0.15], detune=0.002, max_dur=DUR - st)
+write_wav('hand_bell', buf, fade_out=0.5)
+
+# Ship's bell: two pairs of strikes
+DUR = 3.0
+buf = new(DUR)
+for st in (0.0, 0.3, 1.1, 1.4):
+    bell_strike(buf, st, 1050, 0.8, [1.0, 1.48, 2.1, 2.9, 3.8],
+                [0.7, 0.5, 0.35, 0.25, 0.18], max_dur=DUR - st)
+write_wav('ship_bell', buf, fade_out=0.5)
+
+# Temple bell: one deep strike with a slow beat between close partials
+DUR = 3.8
+buf = new(DUR)
+noise_burst(buf, 0.0, 0.25, 0.01, 0.04, brightness=0.3)
+for f, a, d in [(196, 1.0, 1.6), (197.4, 0.8, 1.6), (541, 0.45, 0.9), (1058, 0.2, 0.5), (1750, 0.08, 0.3)]:
+    partial(buf, 0.0, f, a, d, DUR)
+write_wav('temple_bell', buf, fade_out=0.8)
+
+# Bike bell: two quick thumb-lever rings
+DUR = 1.3
+buf = new(DUR)
+for base in (0.0, 0.45):
+    t = base
+    while t < base + 0.24:
+        bell_strike(buf, t, 2100, 0.6, [1.0, 1.6, 2.3, 3.1],
+                    [0.09, 0.06, 0.04, 0.03], max_dur=DUR - t)
+        t += 1 / 26.0
+write_wav('bike_bell', buf, fade_out=0.3)
+
+# Wind chime: loose tubes knocking on a pentatonic scale
+DUR = 3.0
+buf = new(DUR)
+notes = [1047, 1175, 1319, 1568, 1760, 2093]
+t = 0.0
+while t < 1.9:
+    f0 = random.choice(notes)
+    noise_burst(buf, t, 0.05, 0.004, 0.01, brightness=0.5)
+    for r, d, a in [(1.0, 0.9, 0.7), (2.76, 0.4, 0.2), (5.4, 0.2, 0.06)]:
+        partial(buf, t, f0 * r, a * random.uniform(0.6, 1.0), d, DUR - t)
+    t += random.uniform(0.12, 0.32)
+write_wav('wind_chime', buf, fade_out=0.6)
+
+# Glass chime: three clear, high tones
+DUR = 2.6
+buf = new(DUR)
+for st, f0 in [(0.0, 1568), (0.25, 2093), (0.5, 2637)]:
+    for r, d, a in [(1.0, 1.0, 1.0), (2.32, 0.45, 0.18), (4.25, 0.2, 0.06)]:
+        partial(buf, st, f0 * r, a, d, DUR - st)
+write_wav('glass_chime', buf, fade_out=0.5)
+
+# Marimba: a low wooden phrase that falls and rises (C5 G4 A4 E5)
+DUR = 1.8
+buf = new(DUR)
+for i, f in enumerate([523, 392, 440, 659]):
+    st = i * 0.2
+    partial(buf, st, f, 1.0, 0.35)
+    partial(buf, st, f * 3.9, 0.25, 0.09)
+    partial(buf, st, f * 9.2, 0.05, 0.04)
+write_wav('marimba', buf, fade_out=0.4)
+
+# Music box: plucked comb teeth, a short original figure
+DUR = 2.8
+buf = new(DUR)
+for st, f in [(0.0, 1319), (0.22, 1568), (0.44, 1976), (0.66, 1760), (0.98, 1568), (1.2, 2349)]:
+    partial(buf, st, f, 0.8, 0.6, DUR - st)
+    partial(buf, st, f * 2.0, 0.15, 0.25, DUR - st)
+    partial(buf, st, f * 5.1, 0.05, 0.08, DUR - st)
+write_wav('music_box', buf, fade_out=0.5)
+
+# Door chime: three descending tubular notes (E5 C5 G4)
+DUR = 3.2
+buf = new(DUR)
+for start, f0 in [(0.0, 659.3), (0.4, 523.3), (0.8, 392.0)]:
+    noise_burst(buf, start, 0.1, 0.005, 0.015, brightness=0.4)
+    for r, d, a in [(1.00, 1.8, 1.00), (2.00, 1.1, 0.25), (2.99, 0.7, 0.12)]:
+        partial(buf, start, f0 * r, a, d, DUR - start)
+write_wav('door_chime', buf, fade_out=0.5)
+
+# Digital alarm: fast high bip-bip pairs
+buf = new(2.3)
+t = 0.0
+for _ in range(4):
+    for _ in range(2):
+        tone(buf, t, 0.05, 2400, 1.0, BEEPY, attack=0.002, release=0.008)
+        t += 0.09
+    t += 0.38
+write_wav('digital_alarm', buf)
+
+# Pulse alarm: a low tone pulsing on and off
+buf = new(2.0)
+for k in range(6):
+    tone(buf, k * 0.3, 0.18, 520, 1.0, WARM, attack=0.02, release=0.04)
+write_wav('pulse_alarm', buf)
+
+# Buzzer: two harsh low buzzes
+buf = new(1.4)
+BUZZ = tuple((k, 1.0 / k) for k in range(1, 16, 2))
+tone(buf, 0.0, 0.5, 150, 1.0, BUZZ, attack=0.004, release=0.02)
+tone(buf, 0.7, 0.5, 150, 1.0, BUZZ, attack=0.004, release=0.02)
+write_wav('buzzer', buf, peak_dbfs=-4.0)
+
+# Siren sweep: two rising and falling sweeps
+buf = new(3.3)
+for base in (0.0, 1.6):
+    tone(buf, base, 0.8, 600, 1.0, WARM, attack=0.02, release=0.005, glide_to=1400)
+    tone(buf, base + 0.8, 0.8, 1400, 1.0, WARM, attack=0.005, release=0.04, glide_to=600)
+write_wav('siren_sweep', buf, peak_dbfs=-3.0)
+
+# Arcade coin: a quick three-note chip pickup (G5 D6 G6)
+buf = new(0.6)
+t = 0.0
+for f, d in [(784, 0.05), (1175, 0.05), (1568, 0.3)]:
+    tone(buf, t, d, f, 0.9, ROUNDED_SQUARE, attack=0.003, release=0.02)
+    t += d
+write_wav('arcade_coin', buf, peak_dbfs=-5.0)
+
+# Laser: three fast falling zaps
+buf = new(0.9)
+for k in range(3):
+    tone(buf, k * 0.28, 0.22, 2400, 1.0, BEEPY, attack=0.002, release=0.03, glide_to=300)
+write_wav('laser', buf, peak_dbfs=-3.0)
+
+# Slide whistle: up, then down, with a little wobble
+buf = new(1.4)
+tone(buf, 0.0, 0.7, 500, 1.0, ((1, 1.0),), attack=0.03, release=0.01,
+     glide_to=1800, vib_hz=6.0, vib_depth=0.01)
+tone(buf, 0.7, 0.55, 1800, 1.0, ((1, 1.0),), attack=0.01, release=0.08,
+     glide_to=700, vib_hz=6.0, vib_depth=0.01)
+noise_burst(buf, 0.0, 0.02, 0.5, 1.2, brightness=0.9)
+write_wav('slide_whistle', buf)
+
+# Boing: a springy rising wobble
+buf = new(0.8)
+tone(buf, 0.0, 0.75, 180, 1.0, WARM, attack=0.004, release=0.2,
+     glide_to=420, vib_hz=14.0, vib_depth=0.09)
+write_wav('boing', buf)

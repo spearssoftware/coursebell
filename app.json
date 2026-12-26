@@ -60,7 +60,25 @@
             "./assets/sounds/retro_sms.wav",
             "./assets/sounds/soft_triple.wav",
             "./assets/sounds/whistle.wav",
-            "./assets/sounds/eight_bit.wav"
+            "./assets/sounds/eight_bit.wav",
+            "./assets/sounds/church_bell.wav",
+            "./assets/sounds/hand_bell.wav",
+            "./assets/sounds/ship_bell.wav",
+            "./assets/sounds/temple_bell.wav",
+            "./assets/sounds/bike_bell.wav",
+            "./assets/sounds/wind_chime.wav",
+            "./assets/sounds/glass_chime.wav",
+            "./assets/sounds/marimba.wav",
+            "./assets/sounds/music_box.wav",
+            "./assets/sounds/door_chime.wav",
+            "./assets/sounds/digital_alarm.wav",
+            "./assets/sounds/pulse_alarm.wav",
+            "./assets/sounds/buzzer.wav",
+            "./assets/sounds/siren_sweep.wav",
+            "./assets/sounds/arcade_coin.wav",
+            "./assets/sounds/laser.wav",
+            "./assets/sounds/slide_whistle.wav",
+            "./assets/sounds/boing.wav"
           ]
         }
       ],

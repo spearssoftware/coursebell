@@ -359,6 +359,27 @@ describe('scheduleBellNotifications — Android channels', () => {
     ]);
   });
 
+  it('creates no channel for a Pro Settings sound that rings the default without Pro', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+
+    await scheduleBellNotifications({
+      days: makeDays([periods[0]]),
+      warningMinutes: 2,
+      bellSounds: { ...bellSounds, start: 'church_bell' },
+      isPro: false,
+    });
+
+    expect(mockSetChannel.mock.calls.map((call) => call[0]).sort()).toEqual([
+      'bell-dinner-bell',
+      'bell-double-beep',
+      'bell-school-bell',
+    ]);
+    const channels = mockSchedule.mock.calls.map(
+      (call: [{ trigger: { channelId?: string } }]) => call[0].trigger.channelId,
+    );
+    expect(channels).toEqual(['bell-school-bell', 'bell-double-beep', 'bell-dinner-bell']);
+  });
+
   it('checks the permission without asking, so a denial cannot loop', async () => {
     jest.replaceProperty(Platform, 'OS', 'android');
     mockGetPerms.mockResolvedValue({ status: 'denied' });
@@ -768,6 +789,25 @@ describe('scheduleBellNotifications — per-period options', () => {
       ['10 minutes left in Period 1', 'whistle.wav'],
       ['2 minutes left in Period 1', 'whistle.wav'],
       ['Period 1 ended', 'whistle.wav'],
+    ]);
+  });
+
+  it('rings the default in place of a Pro Settings sound once Pro is gone (AC 19)', async () => {
+    const proSounds = { start: 'church_bell', warning: 'buzzer', end: 'chime' } as const;
+
+    await scheduleBellNotifications({ days: makeDays([periods[0]]), warningMinutes: 2, bellSounds: proSounds, isPro: false });
+    expect(todayBookings()).toEqual([
+      ['Period 1 starting', 'school_bell.wav'],
+      ['2 minutes left in Period 1', 'double_beep.wav'],
+      ['Period 1 ended', 'chime.wav'],
+    ]);
+
+    mockSchedule.mockClear();
+    await scheduleBellNotifications({ days: makeDays([periods[0]]), warningMinutes: 2, bellSounds: proSounds, isPro: true });
+    expect(todayBookings()).toEqual([
+      ['Period 1 starting', 'church_bell.wav'],
+      ['2 minutes left in Period 1', 'buzzer.wav'],
+      ['Period 1 ended', 'chime.wav'],
     ]);
   });
 

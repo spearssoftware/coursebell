@@ -22,9 +22,21 @@ export interface DaySchedule {
   periods: Period[];
 }
 
-export const BELL_SOUND_IDS = ['school-bell', 'dinner-bell', 'chime', 'sonar-alarm', 'classic-alarm', 'melodic-alarm', 'double-beep', 'up-and-down', 'retro-sms', 'soft-triple', 'whistle', 'eight-bit'] as const;
+const FREE_SOUND_IDS = ['school-bell', 'dinner-bell', 'chime', 'sonar-alarm', 'classic-alarm', 'melodic-alarm', 'double-beep', 'up-and-down', 'retro-sms', 'soft-triple', 'whistle', 'eight-bit'] as const;
+
+// The Pro sounds. Their ids have no hyphens, which Android resource names reject.
+export const PRO_SOUND_IDS = [
+  'church_bell', 'hand_bell', 'ship_bell', 'temple_bell', 'bike_bell',
+  'wind_chime', 'glass_chime', 'marimba', 'music_box', 'door_chime',
+  'digital_alarm', 'pulse_alarm', 'buzzer', 'siren_sweep',
+  'arcade_coin', 'laser', 'slide_whistle', 'boing',
+] as const;
+
+export const BELL_SOUND_IDS = [...FREE_SOUND_IDS, ...PRO_SOUND_IDS] as const;
 
 export type BellSound = (typeof BELL_SOUND_IDS)[number];
+
+export const isProSound = (sound: BellSound): boolean => (PRO_SOUND_IDS as readonly BellSound[]).includes(sound);
 
 export const BELL_SOUND_LABELS: Record<BellSound, string> = {
   'school-bell': 'School Bell',
@@ -39,7 +51,32 @@ export const BELL_SOUND_LABELS: Record<BellSound, string> = {
   'soft-triple': 'Soft Triple',
   'whistle': 'Whistle',
   'eight-bit': '8-Bit',
+  'church_bell': 'Church Bell',
+  'hand_bell': 'Hand Bell',
+  'ship_bell': 'Ship’s Bell',
+  'temple_bell': 'Temple Bell',
+  'bike_bell': 'Bike Bell',
+  'wind_chime': 'Wind Chime',
+  'glass_chime': 'Glass Chime',
+  'marimba': 'Marimba',
+  'music_box': 'Music Box',
+  'door_chime': 'Door Chime',
+  'digital_alarm': 'Digital Alarm',
+  'pulse_alarm': 'Pulse Alarm',
+  'buzzer': 'Buzzer',
+  'siren_sweep': 'Siren Sweep',
+  'arcade_coin': 'Arcade Coin',
+  'laser': 'Laser',
+  'slide_whistle': 'Slide Whistle',
+  'boing': 'Boing',
 };
+
+export const BELL_SOUND_CATEGORIES = [
+  { title: 'Bells', sounds: ['school-bell', 'dinner-bell', 'church_bell', 'hand_bell', 'ship_bell', 'temple_bell', 'bike_bell'] },
+  { title: 'Chimes', sounds: ['chime', 'soft-triple', 'up-and-down', 'wind_chime', 'glass_chime', 'marimba', 'music_box', 'door_chime'] },
+  { title: 'Alarms', sounds: ['sonar-alarm', 'classic-alarm', 'melodic-alarm', 'double-beep', 'digital_alarm', 'pulse_alarm', 'buzzer', 'siren_sweep'] },
+  { title: 'Fun', sounds: ['retro-sms', 'whistle', 'eight-bit', 'arcade_coin', 'laser', 'slide_whistle', 'boing'] },
+] as const satisfies ReadonlyArray<{ title: string; sounds: readonly BellSound[] }>;
 
 export interface BellSounds {
   start: BellSound;

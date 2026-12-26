@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { dateKey, endsAfterStart, extraWarningMinutesOf, isValidTime, parseTime, toMinutes } from './time-utils';
 import { resolveDay } from './day-resolver';
+import { effectiveBellSounds } from './sound-catalog';
 import { BELL_SOUND_LABELS, DEFAULT_BELL_SOUNDS, isBellSound } from '../types';
 import type { BellSound, BellSounds, DateOverride, DaySchedule, DayType, Period, WeekdayChoices } from '../types';
 
@@ -289,10 +290,12 @@ async function rescheduleBells({
     overrides,
     isPro,
   });
-  // A period's own sound (Pro) wins over the Settings sound.
-  const soundOf = (bell: BellNotification): BellSound => bell.sound ?? bellSounds[bell.bellType];
+  // A period's own sound (Pro) wins over the Settings sound, and without Pro a
+  // Settings choice of a Pro sound rings the default.
+  const sounds = effectiveBellSounds(bellSounds, isPro);
+  const soundOf = (bell: BellNotification): BellSound => bell.sound ?? sounds[bell.bellType];
 
-  await ensureBellChannels([bellSounds.start, bellSounds.warning, bellSounds.end, ...bells.map(soundOf)]);
+  await ensureBellChannels([sounds.start, sounds.warning, sounds.end, ...bells.map(soundOf)]);
 
   // allSettled, not all: a rebuild must not finish while its bookings are still
   // in flight, or the next rebuild's cancel could land before them.
