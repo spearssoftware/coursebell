@@ -194,6 +194,29 @@ describe('QR import', () => {
     expect(useScheduleStore.getState().days[1].periods.map((x) => x.label)).toEqual(['Mine']);
   });
 
+  it('reads Pro status when Import is tapped, in both directions', async () => {
+    const typesOnly = encodeShare({ days: week({}), dayTypes: proData.dayTypes, weekdayChoices: {}, overrides: [], warningMinutes: 4 }, { isPro: true, includeOverrides: false })!;
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    useProStore.setState({ ...initialPro, status: 'unknown', lastKnown: null, isLoaded: true }, true);
+    scanCode(typesOnly);
+    useProStore.setState({ status: 'yes', lastKnown: true });
+    await confirm(alert);
+    expect(useScheduleStore.getState().dayTypes.map((t) => t.name)).toEqual(['Early | Release']);
+
+    // A refund noticed after the scan: nothing is imported, and the camera scans again.
+    alert.mockClear();
+    useScheduleStore.setState({ dayTypes: [], days: week({ 1: [p('Mine')] }) });
+    fireEvent.press(screen.getByText('Import'));
+    act(() => scan!({ data: typesOnly }));
+    setPro(false);
+    await confirm(alert);
+    expect(alert).toHaveBeenLastCalledWith('Nothing to Import', 'This schedule has only day types or calendar dates, which need CourseBell Pro.', expect.any(Array));
+    expect(useScheduleStore.getState().days[1].periods.map((x) => x.label)).toEqual(['Mine']);
+    act(() => (alert.mock.calls.at(-1)![2] as Array<{ onPress: () => void }>)[0].onPress());
+    act(() => scan!({ data: 'not a schedule' }));
+    expect(alert).toHaveBeenLastCalledWith('Invalid QR Code', expect.any(String), expect.any(Array));
+  });
+
   it('imports a code holding only day types for Pro', async () => {
     setPro(true);
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
