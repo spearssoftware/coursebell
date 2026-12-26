@@ -2,6 +2,7 @@ import { FlatList, Platform } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
 
+import { useSettingsStore } from '../../src/store/settings-store';
 import OnboardingScreen from '../onboarding';
 
 const mockGetPerms = Notifications.getPermissionsAsync as jest.Mock;
@@ -27,6 +28,7 @@ beforeEach(() => {
   jest.spyOn(FlatList.prototype, 'scrollToIndex').mockImplementation(() => {});
   mockGetPerms.mockResolvedValue({ status: 'undetermined' });
   mockRequestPerms.mockResolvedValue({ status: 'denied' });
+  useSettingsStore.setState({ hasCompletedOnboarding: false });
 });
 
 afterEach(() => {
@@ -43,6 +45,19 @@ describe('OnboardingScreen — Get Started', () => {
     await press('Get Started');
 
     expect(mockRequestPerms).toHaveBeenCalledTimes(1);
+    expect(useSettingsStore.getState().hasCompletedOnboarding).toBe(true);
+  });
+
+  it('still finishes onboarding on Android when the request fails', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockRequestPerms.mockRejectedValue(new Error('no activity'));
+    await goToLastStep({ enableOnTheWay: false });
+
+    await press('Get Started');
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(useSettingsStore.getState().hasCompletedOnboarding).toBe(true);
   });
 
   it('does not ask a second time on Android after the Enable button was used', async () => {
@@ -62,6 +77,7 @@ describe('OnboardingScreen — Get Started', () => {
     await press('Get Started');
 
     expect(mockRequestPerms).not.toHaveBeenCalled();
+    expect(useSettingsStore.getState().hasCompletedOnboarding).toBe(true);
   });
 
   it('asks once when Get Started is tapped twice before the prompt is answered', async () => {
