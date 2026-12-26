@@ -70,6 +70,14 @@ export function OverrideEditor({
     // Reset only when the editor opens.
   }, [visible]);
 
+  // An editor left open past midnight moves its dates up to the new today.
+  const todayKey = dateKey(today);
+  useEffect(() => {
+    if (!visible || editing) return;
+    setStart((current) => (current < todayKey ? todayKey : current));
+    setEnd((current) => (current < todayKey ? todayKey : current));
+  }, [todayKey]);
+
   const lastDate = isRange ? end : start;
   const rangeError =
     !editing && start < dateKey(today)
