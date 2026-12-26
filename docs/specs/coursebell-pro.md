@@ -4,6 +4,8 @@ Status: Reviewed
 Date: 2026-11-27
 Summary: A one-time in-app purchase that unlocks named day types, a calendar of date overrides with country holiday import, per-period options, and 18 more bell sounds.
 
+Throughout this spec, "v1.1.1" means the last free release before Pro (v1.1.5 when implementation began). This changes no rule.
+
 ## Problem and goals
 
 CourseBell holds one schedule per weekday and nothing else. Schools do not run that way: they have early-release days, assembly days, exam days, A/B days, and holidays. Today a user handles these by hand-editing a weekday and restoring it from history, or by tapping "Mute today" every day of a break.

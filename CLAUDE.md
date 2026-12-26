@@ -21,6 +21,20 @@ npm run ios           # run on iOS simulator
 npm run start         # start Expo dev server
 ```
 
+## Testing purchases
+
+CourseBell Pro is the non-consumable `app.coursebell.pro`, bought through
+`expo-iap`. `src/lib/purchases.ts` is the only file that talks to the store;
+everything else asks `selectIsPro` from `src/store/pro-store.ts`. Jest uses the
+hand-written mock in `__mocks__/expo-iap.ts`.
+
+`npm run ios` does not apply a StoreKit configuration. To buy, refund or test Ask
+to Buy locally: run `npx expo prebuild --platform ios`, open
+`ios/CourseBell.xcworkspace`, edit the CourseBell scheme's Run action to use
+`CourseBell.storekit` (Options → StoreKit Configuration), and run from Xcode.
+Xcode's Debug → StoreKit → Manage Transactions refunds purchases and approves
+Ask to Buy requests. `prebuild --clean` drops the scheme setting.
+
 ## Releases
 
 `main` is protected, so the version bump has to land through a pull request. The

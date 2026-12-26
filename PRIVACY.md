@@ -16,6 +16,10 @@ CourseBell uses local notifications to alert you about bell schedules. These not
 
 CourseBell requests camera access solely to scan QR codes for importing schedules. No images or video are captured, stored, or transmitted.
 
+## Purchases
+
+CourseBell Pro is sold as an in-app purchase. Purchases are handled entirely by Apple's App Store. CourseBell receives no payment details and no personal information; the App Store only tells the app whether Pro has been bought on your Apple ID or shared with you through Family Sharing.
+
 ## Third-Party Services
 
 CourseBell does not use any third-party analytics, advertising, or tracking services.
