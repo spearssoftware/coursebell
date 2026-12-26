@@ -4,7 +4,8 @@ import { useRouter } from 'expo-router';
 import { getLocales } from 'expo-localization';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { useProStore } from '../../src/store/pro-store';
-import { datesBetween } from '../../src/components/OverrideEditor';
+import { OverrideEditor, datesBetween } from '../../src/components/OverrideEditor';
+import { CountryPicker } from '../../src/components/CountryPicker';
 import type { DateOverride } from '../../src/types';
 
 import CalendarScreen from '../calendar';
@@ -149,7 +150,7 @@ describe('CalendarScreen', () => {
 
       await waitFor(() => expect(alert).toHaveBeenCalledWith('Public Holidays', 'The holidays could not be saved. Please try again.'));
     } finally {
-      useScheduleStore.setState({ importHolidays: realImport });
+      act(() => useScheduleStore.setState({ importHolidays: realImport }));
     }
   });
 
@@ -186,14 +187,74 @@ describe('CalendarScreen', () => {
     return waitFor(() => expect(useScheduleStore.getState().overrides.map((o) => o.date)).toEqual(['2027-02-06']));
   });
 
-  it('closes an open editor when Pro is lost and ignores a late save', async () => {
+  it('closes an open editor when Pro is lost and ignores a Replace confirmed after it', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    useScheduleStore.setState({ overrides: [future('2027-01-01', { source: 'holiday' })] });
     render(<CalendarScreen />);
     fireEvent.press(screen.getByText('Add Date'));
-    expect(screen.getByText('Save')).toBeTruthy();
+    fireEvent.press(screen.getByText('Save'));
 
     act(() => useProStore.setState({ status: 'no', lastKnown: false }));
-
     expect(screen.queryByText('Save')).toBeNull();
+    await act(async () => {
+      await alert.mock.calls[0][2]!.find((b) => b.text === 'Replace')!.onPress!();
+    });
+
+    expect(useScheduleStore.getState().overrides).toEqual([future('2027-01-01', { source: 'holiday' })]);
+  });
+
+  it('ignores a delete or import that lands after Pro was lost', async () => {
+    useScheduleStore.setState({ overrides: [future('2027-03-01')] });
+    render(<CalendarScreen />);
+    const editor = screen.UNSAFE_getByType(OverrideEditor);
+    const picker = screen.UNSAFE_getByType(CountryPicker);
+    act(() => useProStore.setState({ status: 'no', lastKnown: false }));
+
+    await act(async () => {
+      await editor.props.onDelete('2027-03-01');
+      await picker.props.onConfirm('US');
+    });
+
+    expect(useScheduleStore.getState().overrides).toEqual([future('2027-03-01')]);
+  });
+
+  it('runs one import at a time even if the picker confirms twice', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    render(<CalendarScreen />);
+    const picker = screen.UNSAFE_getByType(CountryPicker);
+
+    await act(async () => {
+      await Promise.all([picker.props.onConfirm('US'), picker.props.onConfirm('US')]);
+    });
+
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(useScheduleStore.getState().history).toHaveLength(1);
+  });
+
+  it('says so when a date cannot be saved', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const realAdd = useScheduleStore.getState().addOverrides;
+    useScheduleStore.setState({ addOverrides: jest.fn().mockRejectedValue(new Error('disk full')) });
+    try {
+      render(<CalendarScreen />);
+      fireEvent.press(screen.getByText('Add Date'));
+      fireEvent.press(screen.getByText('Save'));
+
+      await waitFor(() => expect(alert).toHaveBeenCalledWith('Calendar', 'The change could not be saved. Please try again.'));
+    } finally {
+      act(() => useScheduleStore.setState({ addOverrides: realAdd }));
+    }
+  });
+
+  it('will not save yesterday from an editor left open past midnight', () => {
+    render(<CalendarScreen />);
+    fireEvent.press(screen.getByText('Add Date'));
+
+    act(() => jest.advanceTimersByTime(15 * 60 * 60 * 1000));
+
+    expect(screen.getByText('Choose today or a later date.')).toBeTruthy();
+    fireEvent.press(screen.getByText('Save'));
     expect(useScheduleStore.getState().overrides).toEqual([]);
   });
 

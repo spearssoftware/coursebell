@@ -72,11 +72,13 @@ export function OverrideEditor({
 
   const lastDate = isRange ? end : start;
   const rangeError =
-    lastDate < start
-      ? 'The range ends before it starts.'
-      : datesBetween(start, lastDate).length > MAX_RANGE_DAYS
-        ? 'Choose a range of a year or less.'
-        : null;
+    !editing && start < dateKey(today)
+      ? 'Choose today or a later date.'
+      : lastDate < start
+        ? 'The range ends before it starts.'
+        : lastDate > dateKey(addDays(parseDateKey(start), MAX_RANGE_DAYS - 1))
+          ? 'Choose a range of a year or less.'
+          : null;
   const invalidRange = rangeError !== null;
 
   // Moving the start past the end takes the end along.

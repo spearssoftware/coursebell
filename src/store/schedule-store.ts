@@ -229,6 +229,22 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
     return choices;
   };
 
+  /**
+   * Shows new overrides at once, then saves them. If the save fails, the old
+   * list comes back (unless something newer replaced it), so the screen never
+   * shows dates that a restart would lose and a retry can add them again.
+   */
+  const commitOverrides = async (overrides: DateOverride[], history: ScheduleSnapshot[]) => {
+    const before = get().overrides;
+    set({ overrides, history });
+    try {
+      await persistOverrides(overrides);
+    } catch (e) {
+      if (get().overrides === overrides) set({ overrides: before });
+      throw e;
+    }
+  };
+
   return {
     days: emptyWeek(),
     dayTypes: [],
@@ -427,8 +443,7 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
       const label = dates.length === 1 ? `Before adding ${dates[0]}` : `Before adding ${dates.length} dates`;
       const history = await takeSnapshot(label, get());
       const overrides = [...get().overrides.filter((o) => !replaced.has(o.date)), ...wanted].sort(byDate);
-      set({ overrides, history });
-      await persistOverrides(overrides);
+      await commitOverrides(overrides, history);
     },
 
     updateOverride: async (date, entry) => {
@@ -437,16 +452,14 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
       if (!existing || sameOverride(existing, updated)) return;
       const history = await takeSnapshot(`Before editing ${date}`, get());
       const overrides = get().overrides.map((o) => (o.date === date ? updated : o));
-      set({ overrides, history });
-      await persistOverrides(overrides);
+      await commitOverrides(overrides, history);
     },
 
     deleteOverride: async (date) => {
       if (!get().overrides.some((o) => o.date === date)) return;
       const history = await takeSnapshot(`Before deleting ${date}`, get());
       const overrides = get().overrides.filter((o) => o.date !== date);
-      set({ overrides, history });
-      await persistOverrides(overrides);
+      await commitOverrides(overrides, history);
     },
 
     importHolidays: async (country, today) => {
@@ -469,12 +482,12 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
       const history = await takeSnapshot('Before adding public holidays', get());
       // Recheck after the await, so an overlapping import cannot add a date twice.
       const fresh = freshAgainst(get().overrides);
+      if (fresh.length === 0) return report(0);
       const overrides = [
         ...get().overrides,
         ...fresh.map((h): DateOverride => ({ date: h.date, kind: 'no-school', label: h.name, source: 'holiday' })),
       ].sort(byDate);
-      set({ overrides, history });
-      await persistOverrides(overrides);
+      await commitOverrides(overrides, history);
       return report(fresh.length);
     },
 
@@ -484,8 +497,7 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
       // Computed after the await, so a date added meanwhile is kept.
       const kept = get().overrides.filter((o) => o.source !== 'holiday');
       const removed = get().overrides.length - kept.length;
-      set({ overrides: kept, history });
-      await persistOverrides(kept);
+      await commitOverrides(kept, history);
       return removed;
     },
   };

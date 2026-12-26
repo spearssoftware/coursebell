@@ -641,12 +641,28 @@ describe('date overrides', () => {
   it('keeps a date added while imported holidays are being removed', async () => {
     await useScheduleStore.getState().importHolidays('US', parseDateKey('2027-01-01'));
 
+    // The add starts first, so the removal's snapshot await lets the add finish in between.
     await Promise.all([
-      useScheduleStore.getState().removeImportedHolidays(),
       useScheduleStore.getState().addOverrides(['2027-03-03'], noSchool),
+      useScheduleStore.getState().removeImportedHolidays(),
     ]);
 
     expect(useScheduleStore.getState().overrides.map((o) => o.date)).toEqual(['2027-03-03']);
+  });
+
+  it('puts the old dates back when saving fails, so a retry can add them', async () => {
+    const realSet = mockAsyncStorage.setItem.getMockImplementation()!;
+    mockAsyncStorage.setItem.mockImplementation((key, value) =>
+      key === '@classhop/date-overrides' ? Promise.reject(new Error('disk full')) : realSet(key, value),
+    );
+    try {
+      await expect(useScheduleStore.getState().importHolidays('US', parseDateKey('2027-01-01'))).rejects.toThrow('disk full');
+      expect(useScheduleStore.getState().overrides).toEqual([]);
+    } finally {
+      mockAsyncStorage.setItem.mockImplementation(realSet);
+    }
+
+    expect(await useScheduleStore.getState().importHolidays('US', parseDateKey('2027-01-01'))).toMatchObject({ added: 5 });
   });
 
   it('adds each date once when two imports overlap', async () => {

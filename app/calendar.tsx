@@ -7,7 +7,7 @@ import { isProNow, LockBadge, useProGate } from '../src/components/ProLock';
 import { EmptyState } from '../src/components/EmptyState';
 import { OverrideEditor, formatDateKey } from '../src/components/OverrideEditor';
 import { CountryPicker } from '../src/components/CountryPicker';
-import { dateKey, parseDateKey } from '../src/lib/time-utils';
+import { dateKey, msUntilNextMidnight, parseDateKey } from '../src/lib/time-utils';
 import { colors, spacing, borderRadius, fontSize } from '../src/theme';
 import type { DateOverride } from '../src/types';
 
@@ -31,17 +31,15 @@ export default function CalendarScreen() {
 
   // Move "today" on at local midnight and when the app returns, so past dates leave the list.
   useEffect(() => {
-    const now = new Date();
-    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-    const timer = setTimeout(() => setToday(new Date()), midnight.getTime() - now.getTime());
+    const timer = setTimeout(() => setToday(new Date()), msUntilNextMidnight());
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') setToday((current) => (dateKey(current) === dateKey(new Date()) ? current : new Date()));
+      if (state === 'active') setToday(new Date());
     });
     return () => {
       clearTimeout(timer);
       sub.remove();
     };
-  }, [todayKey]);
+  }, [today]);
 
   // A refund closes any open editor; changes confirmed after it are ignored below.
   useEffect(() => {
@@ -68,6 +66,16 @@ export default function CalendarScreen() {
   const closeEditor = () => {
     setEditorOpen(false);
     setEditing(undefined);
+  };
+
+  /** Runs a calendar change and says so if it could not be saved. */
+  const attempt = async (change: () => Promise<unknown>) => {
+    try {
+      await change();
+    } catch (e) {
+      console.warn('Calendar change failed', e);
+      Alert.alert('Calendar', 'The change could not be saved. Please try again.');
+    }
   };
 
   const importing = useRef(false);
@@ -97,7 +105,7 @@ export default function CalendarScreen() {
     requirePro(() =>
       Alert.alert('Remove Imported Holidays', 'Hand-made dates are kept.', [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Remove', style: 'destructive', onPress: () => isProNow() && removeImportedHolidays() },
+        { text: 'Remove', style: 'destructive', onPress: () => isProNow() && attempt(removeImportedHolidays) },
       ]),
     );
 
@@ -167,15 +175,11 @@ export default function CalendarScreen() {
         onSave={async (dates, entry) => {
           closeEditor();
           if (!isProNow()) return;
-          if (editing) {
-            await updateOverride(editing.date, entry);
-          } else {
-            await addOverrides(dates, entry);
-          }
+          await attempt(() => (editing ? updateOverride(editing.date, entry) : addOverrides(dates, entry)));
         }}
         onDelete={async (date) => {
           closeEditor();
-          if (isProNow()) await deleteOverride(date);
+          if (isProNow()) await attempt(() => deleteOverride(date));
         }}
         onCancel={closeEditor}
       />
