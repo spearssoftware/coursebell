@@ -189,6 +189,16 @@ describe('SettingsScreen', () => {
     expect(screen.queryByText(/until Pro is unlocked again/)).toBeNull();
   });
 
+  it('never mentions unlocking Pro on Android, even with a Pro sound stored', () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    useProStore.setState({ status: 'no', lastKnown: false });
+    useSettingsStore.setState({ bellSounds: { ...defaultBellSounds, start: 'church_bell' } });
+
+    render(<SettingsScreen />);
+
+    expect(screen.queryByText(/Pro/)).toBeNull();
+  });
+
   describe('when a preview cannot play', () => {
     let warn: jest.SpyInstance;
     beforeEach(() => {

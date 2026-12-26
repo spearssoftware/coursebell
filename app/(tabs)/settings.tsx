@@ -26,7 +26,8 @@ function SoundPicker({
   isPro: boolean;
   onSelect: (id: BellSound) => void;
 }) {
-  const ringsFallback = !isPro && isProSound(selected);
+  // Android never offers Pro, so it has nothing to say about unlocking it again.
+  const ringsFallback = !isPro && isProSound(selected) && isProOffered();
   // Android, where Pro is not offered, lists only the free sounds.
   const categories = isPro || isProOffered()
     ? BELL_SOUND_CATEGORIES
@@ -105,7 +106,7 @@ export default function SettingsScreen() {
   const handleSelectSound = useCallback((bellType: keyof BellSounds, id: BellSound) => {
     previewSound(id);
     if (isProSound(id) && !isProNow()) {
-      router.push('/pro');
+      if (isProOffered()) router.push('/pro');
       return;
     }
     setBellSound(bellType, id);
