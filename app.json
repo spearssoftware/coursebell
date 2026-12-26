@@ -69,6 +69,7 @@
         }
       ],
       "expo-background-task",
+      "expo-iap",
       "./plugins/with-scene-lifecycle"
     ]
   }
