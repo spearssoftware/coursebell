@@ -27,8 +27,14 @@ export function CountryPicker({ visible, initialCode, onConfirm, onCancel }: Cou
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? COUNTRIES.filter((c) => c.name.toLowerCase().includes(q)) : COUNTRIES;
-  }, [query]);
+    if (q) return COUNTRIES.filter((c) => c.name.toLowerCase().includes(q));
+    // The device's region goes first, so its preselected row is in view.
+    const region = COUNTRIES.find((c) => c.code === initialCode);
+    return region ? [region, ...COUNTRIES.filter((c) => c !== region)] : COUNTRIES;
+  }, [query, initialCode]);
+
+  // Add only what the user can see selected, never a country the search hides.
+  const canAdd = selected !== undefined && shown.some((c) => c.code === selected);
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onCancel}>
@@ -39,11 +45,11 @@ export function CountryPicker({ visible, initialCode, onConfirm, onCancel }: Cou
           </TouchableOpacity>
           <Text style={styles.title}>Add Public Holidays</Text>
           <TouchableOpacity
-            onPress={() => selected && onConfirm(selected)}
-            disabled={!selected}
-            accessibilityState={{ disabled: !selected }}
+            onPress={() => canAdd && onConfirm(selected)}
+            disabled={!canAdd}
+            accessibilityState={{ disabled: !canAdd }}
           >
-            <Text style={[styles.addText, !selected && styles.disabledText]}>Add</Text>
+            <Text style={[styles.addText, !canAdd && styles.disabledText]}>Add</Text>
           </TouchableOpacity>
         </View>
         <Text style={styles.note}>Public holidays only. Add school breaks and teacher workdays yourself.</Text>
@@ -57,6 +63,7 @@ export function CountryPicker({ visible, initialCode, onConfirm, onCancel }: Cou
           accessibilityLabel="Search countries"
         />
         <FlatList
+          accessibilityLabel="Countries"
           data={shown}
           keyExtractor={(c) => c.code}
           keyboardShouldPersistTaps="handled"

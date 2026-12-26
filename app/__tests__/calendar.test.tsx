@@ -9,6 +9,8 @@ import type { DateOverride } from '../../src/types';
 
 import CalendarScreen from '../calendar';
 
+jest.mock('../../assets/holidays.json', () => require('../../src/lib/__fixtures__/holidays.json'));
+
 const push = jest.fn();
 const initialPro = useProStore.getState();
 const future = (date: string, extra: Partial<DateOverride> = {}): DateOverride => ({
@@ -94,9 +96,10 @@ describe('CalendarScreen', () => {
 
     fireEvent.press(screen.getByText('Add Public Holidays'));
     expect(screen.getByText('Public holidays only. Add school breaks and teacher workdays yourself.')).toBeTruthy();
+    expect(screen.getByLabelText('Countries').props.data[0]).toEqual({ code: 'US', name: 'United States' });
     fireEvent.press(screen.getByText('Add'));
 
-    await waitFor(() => expect(alert).toHaveBeenCalledWith('Public Holidays', expect.stringMatching(/^Added \d+ holidays\. Skipped 0 dates that already had an entry\.$/)));
+    await waitFor(() => expect(alert).toHaveBeenCalledWith('Public Holidays', 'Added 5 holidays. Skipped 0 dates that already had an entry.'));
     expect(useScheduleStore.getState().overrides).toContainEqual({ date: '2027-11-25', kind: 'no-school', label: 'Thanksgiving Day', source: 'holiday' });
   });
 
@@ -118,6 +121,55 @@ describe('CalendarScreen', () => {
 
     expect(screen.getByText('New Zealand')).toBeTruthy();
     expect(screen.queryByText('United States')).toBeNull();
+  });
+
+  it('will not add a selected country the search hides', () => {
+    render(<CalendarScreen />);
+    fireEvent.press(screen.getByText('Add Public Holidays'));
+    fireEvent.changeText(screen.getByLabelText('Search countries'), 'zeal');
+
+    fireEvent.press(screen.getByText('Add'));
+    expect(useScheduleStore.getState().overrides).toEqual([]);
+
+    fireEvent.press(screen.getByText('New Zealand'));
+    fireEvent.press(screen.getByText('Add'));
+    return waitFor(() => expect(useScheduleStore.getState().overrides.map((o) => o.date)).toEqual(['2027-02-06']));
+  });
+
+  it('closes an open editor when Pro is lost and ignores a late save', async () => {
+    render(<CalendarScreen />);
+    fireEvent.press(screen.getByText('Add Date'));
+    expect(screen.getByText('Save')).toBeTruthy();
+
+    act(() => useProStore.setState({ status: 'no', lastKnown: false }));
+
+    expect(screen.queryByText('Save')).toBeNull();
+    expect(useScheduleStore.getState().overrides).toEqual([]);
+  });
+
+  it('ignores a holiday removal confirmed after Pro was lost', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    useScheduleStore.setState({ overrides: [future('2027-11-25', { source: 'holiday' })] });
+    render(<CalendarScreen />);
+    fireEvent.press(screen.getByText('Remove Imported Holidays'));
+    act(() => useProStore.setState({ status: 'no', lastKnown: false }));
+
+    await act(async () => {
+      await alert.mock.calls[0][2]!.find((b) => b.text === 'Remove')!.onPress!();
+    });
+
+    expect(useScheduleStore.getState().overrides).toHaveLength(1);
+  });
+
+  it('drops dates from the list once they pass, at midnight', () => {
+    useScheduleStore.setState({ overrides: [future('2027-01-01', { label: 'Today only' }), future('2027-01-02', { label: 'Tomorrow' })] });
+    render(<CalendarScreen />);
+    expect(screen.getByText('No school — Today only')).toBeTruthy();
+
+    act(() => jest.advanceTimersByTime(15 * 60 * 60 * 1000));
+
+    expect(screen.queryByText('No school — Today only')).toBeNull();
+    expect(screen.getByText('No school — Tomorrow')).toBeTruthy();
   });
 
   it('removes imported holidays after confirming, keeping hand-made dates', async () => {

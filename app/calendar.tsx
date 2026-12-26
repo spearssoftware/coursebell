@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, AppState } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getLocales } from 'expo-localization';
 import { useScheduleStore } from '../src/store/schedule-store';
-import { LockBadge, useProGate } from '../src/components/ProLock';
+import { isProNow, LockBadge, useProGate } from '../src/components/ProLock';
 import { EmptyState } from '../src/components/EmptyState';
 import { OverrideEditor, formatDateKey } from '../src/components/OverrideEditor';
 import { CountryPicker } from '../src/components/CountryPicker';
@@ -26,8 +26,30 @@ export default function CalendarScreen() {
   const [editing, setEditing] = useState<DateOverride | undefined>(undefined);
   const [pickerOpen, setPickerOpen] = useState(false);
 
-  const today = new Date();
+  const [today, setToday] = useState(() => new Date());
   const todayKey = dateKey(today);
+
+  // Move "today" on at local midnight and when the app returns, so past dates leave the list.
+  useEffect(() => {
+    const now = new Date();
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const timer = setTimeout(() => setToday(new Date()), midnight.getTime() - now.getTime());
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setToday((current) => (dateKey(current) === dateKey(new Date()) ? current : new Date()));
+    });
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, [todayKey]);
+
+  // A refund closes any open editor; changes confirmed after it are ignored below.
+  useEffect(() => {
+    if (isPro) return;
+    setEditorOpen(false);
+    setEditing(undefined);
+    setPickerOpen(false);
+  }, [isPro]);
   const upcoming = overrides.filter((o) => o.date >= todayKey);
   const hasImported = overrides.some((o) => o.source === 'holiday');
   const region = useMemo(() => getLocales()[0]?.regionCode ?? undefined, []);
@@ -50,6 +72,7 @@ export default function CalendarScreen() {
 
   const handleImport = async (country: string) => {
     setPickerOpen(false);
+    if (!isProNow()) return;
     const result = await importHolidays(country, new Date());
     const message = [
       `Added ${result.added} holidays. Skipped ${result.skipped} dates that already had an entry.`,
@@ -64,7 +87,7 @@ export default function CalendarScreen() {
     requirePro(() =>
       Alert.alert('Remove Imported Holidays', 'Hand-made dates are kept.', [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Remove', style: 'destructive', onPress: () => removeImportedHolidays() },
+        { text: 'Remove', style: 'destructive', onPress: () => isProNow() && removeImportedHolidays() },
       ]),
     );
 
@@ -133,6 +156,7 @@ export default function CalendarScreen() {
         today={editing ? parseDateKey(editing.date) : today}
         onSave={async (dates, entry) => {
           closeEditor();
+          if (!isProNow()) return;
           if (editing) {
             await updateOverride(editing.date, entry);
           } else {
@@ -141,7 +165,7 @@ export default function CalendarScreen() {
         }}
         onDelete={async (date) => {
           closeEditor();
-          await deleteOverride(date);
+          if (isProNow()) await deleteOverride(date);
         }}
         onCancel={closeEditor}
       />
