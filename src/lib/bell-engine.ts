@@ -177,11 +177,12 @@ export function computeUpcomingBells(
   return withinPendingLimit(bells);
 }
 
-// Extra warnings must never push out the other bells of the next two days that
-// have any, so booking in the evening, at the weekend or on a muted day still
+// Extra warnings give way to the other bells of the next two days that have
+// any, so booking in the evening, at the weekend or on a muted day still
 // protects the coming school day. Those bells keep their slots, as do bells
 // sooner than all of them, and everything else fills the rest in time order.
-// Free users have no extra warnings, so this is the soonest 64 for them.
+// If the reserved bells alone pass the limit (a day of 21+ periods), the
+// soonest win. Free users have no extra warnings, so this is the soonest 64.
 const RESERVED_DAYS = 2;
 
 function withinPendingLimit(bells: BellNotification[]): BellNotification[] {

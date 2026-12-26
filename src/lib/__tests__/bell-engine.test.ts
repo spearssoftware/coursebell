@@ -772,10 +772,32 @@ describe('computeUpcomingBells — pending limit with extra warnings', () => {
       periods: i === 0 ? [onlyExtra('S1', '07:00', '07:25'), onlyExtra('S2', '07:30', '07:55')] : i >= 1 && i <= 5 ? dense(21) : [],
     }));
 
-    const bodies = computeUpcomingBells(days, 2, at, null, pro).map((b) => b.body);
+    const bells = computeUpcomingBells(days, 2, at, null, pro);
+    const bodies = bells.map((b) => b.body);
 
     expect(bodies).toContain('10 minutes left in S1');
     expect(bodies).toContain('10 minutes left in S2');
+    // Monday's 63 regular bells and the two early ones pass the limit: the soonest win.
+    expect(bells.filter((b) => b.triggerDate.getDate() === 16)).toHaveLength(62);
+  });
+
+  it('does not spend a reserved day on a day whose only bells are extra warnings', () => {
+    // Sunday 06:00: Sunday has only an extra-only period; Monday and Tuesday are dense.
+    const at = new Date(2026, 1, 15, 6, 0, 0);
+    const sunday: Period = {
+      id: 'S', label: 'S', startTime: '07:00', endTime: '07:25', sortOrder: 0,
+      bellAtStart: false, bellAtEnd: false, bellBeforeEnd: false, extraWarningMinutes: 10,
+    };
+    const days = (p: Period[]): DaySchedule[] =>
+      Array.from({ length: 7 }, (_, i) => ({ dayOfWeek: i, periods: i === 0 ? [sunday] : i >= 1 && i <= 5 ? p : [] }));
+    const tuesday = (bells: ReturnType<typeof computeUpcomingBells>) =>
+      bells.filter((b) => b.triggerDate.getDate() === 17 && !b.body.startsWith('10 minutes')).map((b) => b.body);
+
+    const without = computeUpcomingBells(days(dense(17)), 2, at, null, pro);
+    const withExtras = computeUpcomingBells(days(dense(17, 10)), 2, at, null, pro);
+
+    expect(tuesday(without).length).toBeGreaterThan(0);
+    expect(tuesday(withExtras)).toEqual(tuesday(without));
   });
 
   it('gives extra warnings the room left after the next two days’ other bells', () => {
