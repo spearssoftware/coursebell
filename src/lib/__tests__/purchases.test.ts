@@ -200,13 +200,30 @@ describe('buyPro', () => {
     expect(isPro()).toBe(true);
   });
 
-  it('clears an earlier Ask to Buy wait when the user tries again', async () => {
+  it('clears an earlier Ask to Buy wait while the user tries again', async () => {
     const { iap, purchases, useProStore } = load();
     useProStore.getState().setPending(true);
-    iap.requestPurchase.mockRejectedValueOnce({ code: 'user-cancelled' });
+    let pendingDuringSheet: boolean | undefined;
+    iap.requestPurchase.mockImplementationOnce(async () => {
+      pendingDuringSheet = useProStore.getState().pending;
+      return purchase();
+    });
 
-    expect(await purchases.buyPro()).toBe('cancelled');
+    expect(await purchases.buyPro()).toBe('purchased');
+    expect(pendingDuringSheet).toBe(false);
     expect(useProStore.getState().pending).toBe(false);
+  });
+
+  it.each([
+    ['cancelled', { code: 'user-cancelled' }],
+    ['failed', { code: 'network-error' }],
+  ])('keeps an earlier Ask to Buy wait when a retry is %s', async (result, error) => {
+    const { iap, purchases, useProStore } = load();
+    useProStore.getState().setPending(true);
+    iap.requestPurchase.mockRejectedValueOnce(error);
+
+    expect(await purchases.buyPro()).toBe(result);
+    expect(useProStore.getState().pending).toBe(true);
   });
 
   it('reports purchased even when caching the status fails', async () => {
@@ -264,5 +281,13 @@ describe('restorePro', () => {
     iap.restorePurchases.mockRejectedValueOnce(new Error('offline'));
 
     expect(await purchases.restorePro()).toBe('unreachable');
+  });
+
+  it('reports cancelled when the Apple Account sign-in is cancelled', async () => {
+    const { iap, purchases } = load();
+    iap.restorePurchases.mockRejectedValueOnce({ code: 'user-cancelled' });
+
+    expect(await purchases.restorePro()).toBe('cancelled');
+    expect(iap.getAvailablePurchases).not.toHaveBeenCalled();
   });
 });

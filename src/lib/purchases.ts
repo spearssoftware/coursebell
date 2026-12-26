@@ -18,7 +18,7 @@ export const PRO_PRODUCT_ID = 'app.coursebell.pro';
 
 export type EntitlementResult = 'yes' | 'no' | 'unreachable';
 export type BuyResult = 'purchased' | 'cancelled' | 'pending' | 'failed';
-export type RestoreResult = 'restored' | 'none' | 'unreachable';
+export type RestoreResult = 'restored' | 'none' | 'cancelled' | 'unreachable';
 
 let connection: Promise<boolean> | null = null;
 let listening = false;
@@ -110,11 +110,17 @@ export async function fetchProPrice(): Promise<string | null> {
 // On iOS, requestPurchase resolves with the purchase and also emits it to the
 // update listener; cancellation and Ask to Buy arrive as rejections with
 // 'user-cancelled' and 'deferred-payment'.
+function errorCode(e: unknown): unknown {
+  return (e as { code?: unknown } | null)?.code;
+}
+
 export async function buyPro(): Promise<BuyResult> {
   if (!(await initPurchases())) return 'failed';
   const store = useProStore.getState();
   // A declined or expired Ask to Buy request never reports back, so each new
   // attempt starts clean; StoreKit says again if the request is still waiting.
+  // A cancelled or failed attempt puts the earlier state back.
+  const wasPending = store.pending;
   store.setPending(false);
   try {
     const result = await requestPurchase({
@@ -131,15 +137,17 @@ export async function buyPro(): Promise<BuyResult> {
       store.setPending(true);
       return 'pending';
     }
-    return useProStore.getState().status === 'yes' ? 'purchased' : 'failed';
+    if (useProStore.getState().status === 'yes') return 'purchased';
+    store.setPending(wasPending);
+    return 'failed';
   } catch (e) {
-    const code = (e as { code?: unknown } | null)?.code;
-    if (code === ErrorCode.UserCancelled) return 'cancelled';
+    const code = errorCode(e);
     if (code === ErrorCode.DeferredPayment) {
       store.setPending(true);
       return 'pending';
     }
-    return 'failed';
+    store.setPending(wasPending);
+    return code === ErrorCode.UserCancelled ? 'cancelled' : 'failed';
   }
 }
 
@@ -147,8 +155,9 @@ export async function restorePro(): Promise<RestoreResult> {
   try {
     if (!(await initPurchases())) return 'unreachable';
     await restorePurchases();
-  } catch {
-    return 'unreachable';
+  } catch (e) {
+    // Cancelling the Apple Account sign-in that a restore can show.
+    return errorCode(e) === ErrorCode.UserCancelled ? 'cancelled' : 'unreachable';
   }
   const result = await refreshEntitlement();
   return result === 'yes' ? 'restored' : result === 'no' ? 'none' : 'unreachable';

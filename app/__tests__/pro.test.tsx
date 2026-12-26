@@ -1,4 +1,4 @@
-import { Alert } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useProStore } from '../../src/store/pro-store';
 import { buyPro, fetchProPrice, restorePro } from '../../src/lib/purchases';
@@ -16,10 +16,17 @@ const mockPrice = fetchProPrice as jest.Mock;
 const mockRestore = restorePro as jest.Mock;
 const initialPro = useProStore.getState();
 
+// The first render on a cold Jest cache can take longer than the 5 s default.
+jest.setTimeout(15000);
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockPrice.mockResolvedValue('$4.99');
   useProStore.setState({ ...initialPro, status: 'no', lastKnown: false, isLoaded: true }, true);
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 async function renderLoaded() {
@@ -114,6 +121,34 @@ describe('ProScreen', () => {
     fireEvent.press(await screen.findByText('Store unavailable'));
 
     expect(mockBuy).not.toHaveBeenCalled();
+  });
+
+  it('fetches the price again when the app returns to the foreground', async () => {
+    const listeners: Array<(state: string) => void> = [];
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
+      listeners.push(listener as (state: string) => void);
+      return { remove: jest.fn() } as unknown as ReturnType<typeof AppState.addEventListener>;
+    });
+    mockPrice.mockResolvedValueOnce(null);
+    render(<ProScreen />);
+    await screen.findByText('Store unavailable');
+
+    act(() => listeners.forEach((listener) => listener('active')));
+
+    expect(await screen.findByText('Unlock Pro — $4.99')).toBeTruthy();
+  });
+
+  it('keeps the screen as it was when a restore sign-in is cancelled', async () => {
+    mockRestore.mockResolvedValueOnce('none').mockResolvedValueOnce('cancelled');
+    await renderLoaded();
+    fireEvent.press(screen.getByText('Restore Purchase'));
+    await screen.findByText('No previous purchase found for this Apple ID.');
+
+    fireEvent.press(screen.getByText('Restore Purchase'));
+
+    await waitFor(() => expect(mockRestore).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('No previous purchase found for this Apple ID.')).toBeTruthy();
+    expect(screen.queryByText('Could not reach the App Store. Try again later.')).toBeNull();
   });
 
   it.each([

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator, AppState } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { buyPro, fetchProPrice, restorePro } from '../src/lib/purchases';
 import { selectIsPro, useProStore } from '../src/store/pro-store';
@@ -48,11 +48,18 @@ export default function ProScreen() {
 
   useEffect(() => {
     let active = true;
-    fetchProPrice().then((p) => {
-      if (active) setPrice(p);
+    const load = () =>
+      fetchProPrice().then((p) => {
+        if (active) setPrice((current) => p ?? current ?? null);
+      });
+    load();
+    // Opened offline: ask again when the app comes back to the foreground.
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') load();
     });
     return () => {
       active = false;
+      subscription.remove();
     };
   }, []);
 
@@ -62,24 +69,26 @@ export default function ProScreen() {
     wasPending.current = pending;
   }, [isPro, pending]);
 
+  // A cancelled purchase or restore leaves the screen as it was.
   const handleBuy = async () => {
     setBusy(true);
-    setMessage(null);
     const result = await buyPro();
     setBusy(false);
     if (result === 'purchased') {
       setMessage('purchased');
+    } else if (result === 'pending') {
+      setMessage(null);
     } else if (result === 'failed') {
+      setMessage(null);
       Alert.alert('Purchase Failed', 'The purchase could not be completed. You have not been charged.');
     }
   };
 
   const handleRestore = async () => {
     setBusy(true);
-    setMessage(null);
     const result = await restorePro();
     setBusy(false);
-    setMessage(result);
+    if (result !== 'cancelled') setMessage(result);
   };
 
   const statusText = message

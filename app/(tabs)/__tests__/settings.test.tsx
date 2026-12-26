@@ -108,6 +108,8 @@ describe('SettingsScreen', () => {
 
     expect(screen.getByText('CourseBell Pro')).toBeTruthy();
     expect(screen.getByText('Unlock')).toBeTruthy();
+    const tree = JSON.stringify(screen.toJSON());
+    expect(tree.indexOf('"Pro"')).toBeLessThan(tree.indexOf('"Notifications"'));
     expect(screen.queryByText('Unlocked')).toBeNull();
   });
 
