@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, Alert } from 'react-native';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { useSettingsStore } from '../../src/store/settings-store';
 import { PeriodEditor, type CopySource } from '../../src/components/PeriodEditor';
-import { isProNow, useProGate } from '../../src/components/ProLock';
+import { isProNow, isProOffered, useProGate } from '../../src/components/ProLock';
 import { DayTypeNameModal } from '../../src/components/DayTypeNameModal';
 import { EmptyState } from '../../src/components/EmptyState';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
@@ -33,6 +33,9 @@ export default function DayTypeEditorScreen() {
   const [showRename, setShowRename] = useState(false);
 
   const dayType = dayTypes.find((t) => t.id === id);
+
+  // Pro is not offered on Android; a stale link lands on the home screen instead.
+  if (dayType && !isPro && !isProOffered()) return <Redirect href="/" />;
 
   // Reached without Pro (a refund while open, or a stale link): nothing to edit.
   if (dayType && !isPro) {
