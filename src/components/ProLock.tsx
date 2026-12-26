@@ -1,17 +1,29 @@
 import { useCallback } from 'react';
+import { Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { selectIsPro, useProStore } from '../store/pro-store';
 import { colors } from '../theme';
 
-/** Gate for Pro actions: requirePro runs the action for Pro users and opens the Pro screen for everyone else. */
+/**
+ * Pro is sold only through the App Store, so Android shows the free app with
+ * no locks and no way into the Pro screen.
+ */
+export function isProOffered(): boolean {
+  return Platform.OS === 'ios';
+}
+
+/**
+ * Gate for Pro actions: requirePro runs the action for Pro users and opens the
+ * Pro screen for everyone else, or does nothing where Pro is not offered.
+ */
 export function useProGate() {
   const isPro = useProStore(selectIsPro);
   const router = useRouter();
   const requirePro = useCallback((action: () => void) => {
     if (isPro) {
       action();
-    } else {
+    } else if (isProOffered()) {
       router.push('/pro');
     }
   }, [isPro, router]);
