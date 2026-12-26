@@ -242,4 +242,45 @@ describe('TodayScreen', () => {
       expect(screen.queryByText('No schedule today')).toBeNull();
     });
   });
+
+  describe('with per-period options', () => {
+    const optioned: Period = {
+      id: 'p-o', label: 'Period 1',
+      startTime: '08:00', endTime: '09:10',
+      sortOrder: 0, bellAtStart: false, bellAtEnd: true, bellBeforeEnd: true,
+      extraWarningMinutes: 10, colour: 'blue',
+    };
+
+    beforeEach(() => {
+      jest.setSystemTime(new Date(2026, 1, 16, 8, 51, 0)); // Monday
+      setStoreForDay(1, [optioned]);
+    });
+
+    it('counts down to the extra warning when it is the soonest bell (AC 8)', () => {
+      useProStore.setState({ status: 'yes' });
+
+      render(<TodayScreen />);
+
+      expect(screen.getByText(/Period 1 at 9:00 AM/)).toBeTruthy();
+    });
+
+    it('ignores the extra warning without Pro', () => {
+      useProStore.setState({ status: 'no' });
+
+      render(<TodayScreen />);
+
+      expect(screen.getByText(/Period 1 at 9:08 AM/)).toBeTruthy();
+    });
+
+    it('shows the period’s colour beside its label for a Pro user only', () => {
+      useProStore.setState({ status: 'yes' });
+      const { unmount } = render(<TodayScreen />);
+      expect(screen.getByLabelText('Colour: Blue')).toBeTruthy();
+      unmount();
+
+      useProStore.setState({ status: 'no' });
+      render(<TodayScreen />);
+      expect(screen.queryByLabelText('Colour: Blue')).toBeNull();
+    });
+  });
 });

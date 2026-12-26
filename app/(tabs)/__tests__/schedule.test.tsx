@@ -220,4 +220,28 @@ describe('ScheduleScreen', () => {
       expect(screen.queryByText('lock-closed')).toBeNull();
     });
   });
+
+  describe('period colours', () => {
+    const coloured: DaySchedule[] = daysWithPeriods.map((d) =>
+      d.dayOfWeek === 1 ? { ...d, periods: d.periods.map((p, i) => (i === 0 ? { ...p, colour: 'pink' as const } : p)) } : d,
+    );
+
+    it('shows a period’s colour in the day preview for a Pro user', () => {
+      useProStore.setState({ status: 'yes' });
+      useScheduleStore.setState({ days: coloured, isLoaded: true });
+
+      render(<ScheduleScreen />);
+
+      expect(screen.getAllByLabelText('Colour: Pink')).toHaveLength(1);
+    });
+
+    it('hides period colours from a free user', () => {
+      useProStore.setState({ status: 'no' });
+      useScheduleStore.setState({ days: coloured, isLoaded: true });
+
+      render(<ScheduleScreen />);
+
+      expect(screen.queryByLabelText('Colour: Pink')).toBeNull();
+    });
+  });
 });

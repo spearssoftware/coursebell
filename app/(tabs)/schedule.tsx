@@ -6,6 +6,7 @@ import { useScheduleStore } from '../../src/store/schedule-store';
 import { EmptyState } from '../../src/components/EmptyState';
 import { isProNow, LockBadge, useProGate } from '../../src/components/ProLock';
 import { DayTypeNameModal } from '../../src/components/DayTypeNameModal';
+import { PeriodSwatch } from '../../src/components/PeriodRow';
 import { formatTimeDisplay } from '../../src/lib/time-utils';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
 
@@ -78,6 +79,7 @@ export default function ScheduleScreen() {
                     <Text style={styles.periodTime} numberOfLines={1}>
                       {formatTimeDisplay(p.startTime)}
                     </Text>
+                    {isPro && <PeriodSwatch colour={p.colour} />}
                     <Text style={styles.periodLabel} numberOfLines={1}>
                       {p.label}
                     </Text>

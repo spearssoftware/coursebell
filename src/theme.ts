@@ -1,3 +1,5 @@
+import { PERIOD_COLOURS, type PeriodColour } from './types';
+
 export const colors = {
   primary: '#0F766E',
   primaryLight: '#5EEAD4',
@@ -17,6 +19,36 @@ export const colors = {
   border: '#E2E8F0',
   white: '#FFFFFF',
 };
+
+/** Per-period colours (Pro), Tailwind 500 shades. */
+export const periodColours: Record<PeriodColour, string> = {
+  red: '#EF4444',
+  orange: '#F97316',
+  amber: '#F59E0B',
+  green: '#22C55E',
+  blue: '#3B82F6',
+  indigo: '#6366F1',
+  purple: '#A855F7',
+  pink: '#EC4899',
+};
+
+export const PERIOD_COLOUR_NAMES: Record<PeriodColour, string> = {
+  red: 'Red',
+  orange: 'Orange',
+  amber: 'Amber',
+  green: 'Green',
+  blue: 'Blue',
+  indigo: 'Indigo',
+  purple: 'Purple',
+  pink: 'Pink',
+};
+
+/** The swatch colour for a stored colour id, or undefined for none or an unknown id. */
+export function periodColourValue(colour: string | undefined): string | undefined {
+  return colour !== undefined && (PERIOD_COLOURS as readonly string[]).includes(colour)
+    ? periodColours[colour as PeriodColour]
+    : undefined;
+}
 
 export const spacing = {
   xs: 4,
