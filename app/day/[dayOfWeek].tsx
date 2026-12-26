@@ -12,7 +12,7 @@ import {
   Platform,
   Modal,
 } from 'react-native';
-import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import DateTimePicker, { DateTimePickerAndroid, DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useScheduleStore } from '../../src/store/schedule-store';
@@ -201,7 +201,12 @@ export default function DayEditorScreen() {
         </TouchableOpacity>
       </ScrollView>
 
-      <Modal visible={showCopyModal} transparent animationType="fade">
+      <Modal
+        visible={showCopyModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowCopyModal(false)}
+      >
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
@@ -302,12 +307,33 @@ function timeToDate(time: string): Date {
 }
 
 function TimeInput({ value, onChange }: { value: string; onChange: (time: string) => void }) {
-  const handleChange = (_event: DateTimePickerEvent, selected?: Date) => {
-    if (!selected) return;
+  const setTime = (selected: Date) => {
     const h = String(selected.getHours()).padStart(2, '0');
     const m = String(selected.getMinutes()).padStart(2, '0');
     onChange(`${h}:${m}`);
   };
+  const handleChange = (_event: DateTimePickerEvent, selected?: Date) => {
+    if (selected) setTime(selected);
+  };
+
+  // On Android the component is a dialog that opens as soon as it renders, so
+  // show the time as a button and open the dialog on tap.
+  if (Platform.OS === 'android') {
+    return (
+      <TouchableOpacity
+        style={styles.timeButton}
+        onPress={() =>
+          DateTimePickerAndroid.open({
+            value: timeToDate(value),
+            mode: 'time',
+            onValueChange: (_event, selected) => setTime(selected),
+          })
+        }
+      >
+        <Text style={styles.timeButtonText}>{formatTimeDisplay(value)}</Text>
+      </TouchableOpacity>
+    );
+  }
 
   return (
     <DateTimePicker
@@ -396,6 +422,18 @@ const styles = StyleSheet.create({
   },
   timePicker: {
     alignSelf: 'flex-start',
+  },
+  timeButton: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: borderRadius.sm,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.sm,
+  },
+  timeButtonText: {
+    fontSize: fontSize.md,
+    color: colors.primary,
+    fontWeight: '600',
   },
   timeArrow: {
     marginHorizontal: spacing.sm,

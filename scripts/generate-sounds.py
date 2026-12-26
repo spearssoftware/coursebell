@@ -103,7 +103,7 @@ while t < 2.8:
     t += (1 / 17.0) * (1 + random.uniform(-0.02, 0.02))
 partial(buf, 0, 620, 0.25, 1.4, DUR)
 partial(buf, 0, 828, 0.18, 1.1, DUR)
-write_wav('school-bell', buf, fade_out=0.5)
+write_wav('school_bell', buf, fade_out=0.5)
 
 # Dinner bell: swung hand bell — slower, ringy clangs
 DUR = 3.9
@@ -114,7 +114,7 @@ while t < 2.3:
     bell_strike(buf, t, 660, amp, [1.0, 1.51, 2.06, 2.72, 3.55, 4.40],
                 [0.55, 0.42, 0.36, 0.28, 0.22, 0.17], max_dur=DUR - t)
     t += (1 / 5.2) * (1 + random.uniform(-0.08, 0.08))
-write_wav('dinner-bell', buf, fade_out=0.6)
+write_wav('dinner_bell', buf, fade_out=0.6)
 
 # Chime: soft two-note ding-dong (G5 -> E5), tubular voicing
 DUR = 3.6
@@ -134,7 +134,7 @@ for base in (0.0, 1.9):
         partial(buf, st, 830, 1.0, 0.20)
         partial(buf, st, 1245, 0.30, 0.09)
         partial(buf, st + 0.16, 830, 0.30, 0.25)
-write_wav('sonar-alarm', buf, fade_out=0.4)
+write_wav('sonar_alarm', buf, fade_out=0.4)
 
 # Classic alarm: escalating digital beep groups
 buf = new(3.4)
@@ -144,14 +144,14 @@ for amp in [0.45, 0.62, 0.8, 1.0]:
         tone(buf, t, 0.065, 1240, amp, BEEPY, attack=0.003, release=0.01)
         t += 0.13
     t += 0.32
-write_wav('classic-alarm', buf)
+write_wav('classic_alarm', buf)
 
 # Melodic alarm: gentle plucked motif
 buf = new(3.2)
 for f, st in [(523, 0.0), (659, 0.35), (784, 0.7), (1047, 1.05), (784, 1.5), (659, 1.85), (523, 2.2)]:
     for k, (a, d) in enumerate([(1.0, 0.5), (0.4, 0.3), (0.18, 0.2), (0.08, 0.14)], start=1):
         partial(buf, st, f * k, a, d)
-write_wav('melodic-alarm', buf, fade_out=0.4)
+write_wav('melodic_alarm', buf, fade_out=0.4)
 
 # ============ WARNING SOUNDS ============
 
@@ -159,13 +159,13 @@ write_wav('melodic-alarm', buf, fade_out=0.4)
 buf = new(0.55)
 tone(buf, 0.00, 0.10, 950, 1.0, WARM)
 tone(buf, 0.17, 0.10, 950, 1.0, WARM)
-write_wav('double-beep', buf)
+write_wav('double_beep', buf)
 
 # Up and down: short rise-and-fall sweep
 buf = new(0.75)
 tone(buf, 0.0, 0.30, 640, 1.0, WARM, glide_to=980, release=0.005)
 tone(buf, 0.30, 0.32, 980, 1.0, WARM, attack=0.005, glide_to=620)
-write_wav('up-and-down', buf)
+write_wav('up_and_down', buf)
 
 # Retro SMS: Morse code for "SMS" (... -- ...)
 buf = new(1.9)
@@ -178,7 +178,7 @@ for sym in '...|--|...':
     d = DIT if sym == '.' else DIT * 3
     tone(buf, t, d, F, 1.0, BEEPY, attack=0.004, release=0.01)
     t += d + DIT
-write_wav('retro-sms', buf)
+write_wav('retro_sms', buf)
 
 # Soft triple: ascending marimba arpeggio (G5 B5 D6)
 buf = new(1.4)
@@ -187,7 +187,7 @@ for i, f in enumerate([784, 988, 1175]):
     partial(buf, st, f, 1.0, 0.30)
     partial(buf, st, f * 3.9, 0.22, 0.10)
     partial(buf, st, f * 9.2, 0.06, 0.05)
-write_wav('soft-triple', buf)
+write_wav('soft_triple', buf)
 
 # Whistle: two-phrase human whistle with vibrato
 buf = new(1.15)
@@ -205,4 +205,4 @@ for f, d in [(784, 0.05), (988, 0.05), (1175, 0.05), (1568, 0.22)]:
     tone(buf, t, d, f, 0.9, ROUNDED_SQUARE, attack=0.003, release=0.012,
          vib_hz=(6.0 if d > 0.1 else 0), vib_depth=0.01)
     t += d
-write_wav('eight-bit', buf, peak_dbfs=-5.0)
+write_wav('eight_bit', buf, peak_dbfs=-5.0)

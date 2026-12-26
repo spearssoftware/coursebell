@@ -23,7 +23,13 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0F766E"
       },
-      "package": "app.coursebell"
+      "package": "app.coursebell",
+      "softwareKeyboardLayoutMode": "pan",
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -33,26 +39,28 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow CourseBell to access your camera to scan QR codes."
+          "cameraPermission": "Allow CourseBell to access your camera to scan QR codes.",
+          "recordAudioAndroid": false
         }
       ],
       [
         "expo-notifications",
         {
-          "icon": "./assets/icon.png",
+          "icon": "./assets/notification-icon.png",
+          "color": "#0F766E",
           "sounds": [
-            "./assets/sounds/school-bell.wav",
-            "./assets/sounds/dinner-bell.wav",
+            "./assets/sounds/school_bell.wav",
+            "./assets/sounds/dinner_bell.wav",
             "./assets/sounds/chime.wav",
-            "./assets/sounds/sonar-alarm.wav",
-            "./assets/sounds/classic-alarm.wav",
-            "./assets/sounds/melodic-alarm.wav",
-            "./assets/sounds/double-beep.wav",
-            "./assets/sounds/up-and-down.wav",
-            "./assets/sounds/retro-sms.wav",
-            "./assets/sounds/soft-triple.wav",
+            "./assets/sounds/sonar_alarm.wav",
+            "./assets/sounds/classic_alarm.wav",
+            "./assets/sounds/melodic_alarm.wav",
+            "./assets/sounds/double_beep.wav",
+            "./assets/sounds/up_and_down.wav",
+            "./assets/sounds/retro_sms.wav",
+            "./assets/sounds/soft_triple.wav",
             "./assets/sounds/whistle.wav",
-            "./assets/sounds/eight-bit.wav"
+            "./assets/sounds/eight_bit.wav"
           ]
         }
       ],
@@ -69,7 +77,9 @@
         }
       ],
       "expo-background-task",
-      "./plugins/with-scene-lifecycle"
+      "./plugins/with-scene-lifecycle",
+      "./plugins/with-legacy-ios-sounds",
+      "./plugins/with-exact-alarms"
     ]
   }
 }
