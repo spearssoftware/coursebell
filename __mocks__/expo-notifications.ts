@@ -22,3 +22,6 @@ export const scheduleNotificationAsync = jest.fn(() =>
 export const getAllScheduledNotificationsAsync = jest.fn(() =>
   Promise.resolve([]),
 );
+
+export const AndroidImportance = { HIGH: 6 } as const;
+export const setNotificationChannelAsync = jest.fn(() => Promise.resolve(null));

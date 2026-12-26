@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
-import { AppState, View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { AppState, Linking, Platform, View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { Ionicons } from '@expo/vector-icons';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { useSettingsStore } from '../../src/store/settings-store';
 import { CountdownTimer } from '../../src/components/CountdownTimer';
-import { computeBellTimes } from '../../src/lib/bell-engine';
+import { computeBellTimes, requestNotificationPermissions } from '../../src/lib/bell-engine';
 import { PeriodRow } from '../../src/components/PeriodRow';
 import { EmptyState } from '../../src/components/EmptyState';
 import { endsAfterStart, getCurrentTime, isTimeBefore, isTimeAfterOrEqual, formatTimeDisplay } from '../../src/lib/time-utils';
@@ -65,6 +65,16 @@ export default function TodayScreen() {
     }, [notificationsEnabled]),
   );
 
+  const handlePermissionBannerPress = async () => {
+    // Android stops showing its prompt after two refusals, and has none before
+    // Android 13. The system settings screen is then the only way to allow bells.
+    if (Platform.OS === 'android' && !(await Notifications.getPermissionsAsync()).canAskAgain) {
+      await Linking.openSettings();
+      return;
+    }
+    await requestNotificationPermissions();
+  };
+
   const today = new Date().getDay();
   const daySchedule = days.find((d) => d.dayOfWeek === today);
   const periods = daySchedule?.periods ?? [];
@@ -104,7 +114,7 @@ export default function TodayScreen() {
       {osPermissionDenied && (
         <TouchableOpacity
           style={styles.permissionBanner}
-          onPress={() => Notifications.getPermissionsAsync()}
+          onPress={handlePermissionBannerPress}
           activeOpacity={0.8}
         >
           <Ionicons name="warning-outline" size={16} color={colors.white} />
