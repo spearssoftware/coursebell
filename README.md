@@ -29,6 +29,15 @@ npm start
 
 Press `i` to open in the iOS Simulator or scan the QR code with Expo Go.
 
+To build and run the native app, with real bell notifications:
+
+```bash
+npm run ios       # iOS Simulator
+npm run android   # Android emulator or a connected device
+```
+
+The Android build needs the Android SDK, with `ANDROID_HOME` set, and JDK 17.
+
 ## Testing
 
 ```bash
