@@ -94,21 +94,23 @@ export default function ScheduleScreen() {
         );
       })}
 
-      <TouchableOpacity
-        style={[styles.listCard, styles.listRow, styles.lastRow, styles.calendarRow]}
-        // A refunded user still sees their dates, read-only.
-        onPress={() => (overrides.length > 0 ? router.push('/calendar') : requirePro(() => router.push('/calendar')))}
-        activeOpacity={0.6}
-      >
-        <View style={styles.dayInfo}>
-          <Ionicons name="calendar-outline" size={20} color={isPro ? colors.primary : colors.textTertiary} />
-          <Text style={[styles.listRowLabel, !isPro && styles.lockedText]}>Calendar</Text>
-        </View>
-        <View style={styles.headerRight}>
-          {!isPro && <LockBadge />}
-          <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
-        </View>
-      </TouchableOpacity>
+      <View style={[styles.listCard, styles.calendarRow]}>
+        <TouchableOpacity
+          style={[styles.listRow, styles.lastRow]}
+          // A refunded user still sees their dates, read-only.
+          onPress={() => (overrides.length > 0 ? router.push('/calendar') : requirePro(() => router.push('/calendar')))}
+          activeOpacity={0.6}
+        >
+          <View style={styles.dayInfo}>
+            <Ionicons name="calendar-outline" size={20} color={isPro ? colors.primary : colors.textTertiary} />
+            <Text style={[styles.addRowLabel, !isPro && styles.lockedText]}>Calendar</Text>
+          </View>
+          <View style={styles.headerRight}>
+            {!isPro && <LockBadge />}
+            <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+          </View>
+        </TouchableOpacity>
+      </View>
 
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Day Types</Text>
