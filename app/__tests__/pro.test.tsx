@@ -1,4 +1,4 @@
-import { Alert, AppState } from 'react-native';
+import { Alert, AppState, Platform } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useProStore } from '../../src/store/pro-store';
 import { buyPro, fetchProPrice, restorePro } from '../../src/lib/purchases';
@@ -35,6 +35,16 @@ async function renderLoaded() {
 }
 
 describe('ProScreen', () => {
+  it('sends Android users home without asking the store, since Pro is not offered there', () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+
+    render(<ProScreen />);
+
+    expect(screen.queryByText(/Unlock Pro/)).toBeNull();
+    expect(screen.UNSAFE_getByType('Redirect' as unknown as React.ComponentType).props.href).toBe('/');
+    expect(mockPrice).not.toHaveBeenCalled();
+  });
+
   it('lists the four features and the localized price', async () => {
     await renderLoaded();
 

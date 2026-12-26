@@ -111,7 +111,7 @@ describe('decodeShare', () => {
     ['duplicate day', '3|[3,[[1,[]],[1,[]]],[],[],[]]'],
     ['bad time', '3|[3,[[1,[["P","25:00","09:00",4,0,0,0]]]],[],[],[]]'],
     ['bells 8', '3|[3,[[1,[["P","08:00","09:00",8,0,0,0]]]],[],[],[]]'],
-    ['unknown sound', '3|[3,[[1,[["P","08:00","09:00",4,"kazoo",0,0]]]],[],[],[]]'],
+    ['sound not a string', '3|[3,[[1,[["P","08:00","09:00",4,5,0,0]]]],[],[],[]]'],
     ['extra warning 16', '3|[3,[[1,[["P","08:00","09:00",4,0,16,0]]]],[],[],[]]'],
     ['unknown colour', '3|[3,[[1,[["P","08:00","09:00",4,0,0,"teal"]]]],[],[],[]]'],
     ['short period', '3|[3,[[1,[["P","08:00","09:00",4]]]],[],[],[]]'],
@@ -138,6 +138,14 @@ describe('decodeShare', () => {
 });
 
 describe('decodeShare cleanup', () => {
+  it('imports a period whose sound this version lacks, with no sound of its own', () => {
+    const decoded = decodeShare('3|[3,[[1,[["P","08:00","09:00",4,"kazoo",5,"blue"],["Q","09:00","10:00",4,"chime",0,0]]]],[],[],[]]')!;
+    const [unknown, known] = decoded.days[0].periods;
+    expect(unknown).not.toHaveProperty('soundOverride');
+    expect(unknown).toMatchObject({ label: 'P', extraWarningMinutes: 5, colour: 'blue' });
+    expect(known.soundOverride).toBe('chime');
+  });
+
   it('trims imported day type names and date labels', () => {
     const decoded = decodeShare('3|[3,[],[["  Exam  ",[]]],[],[["2027-02-03",0," Finals ",0],["2027-02-04",-1,"   ",0]]]')!;
     expect(decoded.dayTypes[0].name).toBe('Exam');

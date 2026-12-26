@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useRouter } from 'expo-router';
 import { useScheduleStore } from '../../../src/store/schedule-store';
@@ -38,6 +39,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  jest.restoreAllMocks();
   useScheduleStore.setState({
     days: Array.from({ length: 7 }, (_, i) => ({ dayOfWeek: i, periods: [] })),
     dayTypes: [],
@@ -100,6 +102,20 @@ describe('ScheduleScreen', () => {
       fireEvent.press(screen.getByText('Add Day Type'));
       expect(push).toHaveBeenCalledWith('/pro');
       expect(screen.queryByText('New Day Type')).toBeNull();
+    });
+
+    it('is hidden for a free user on Android, where Pro is not offered', () => {
+      jest.replaceProperty(Platform, 'OS', 'android');
+      useProStore.setState({ status: 'no', lastKnown: false });
+      useScheduleStore.setState({ dayTypes: [earlyRelease] });
+
+      render(<ScheduleScreen />);
+
+      expect(screen.queryByText('Day Types')).toBeNull();
+      expect(screen.queryByText('Early Release')).toBeNull();
+      expect(screen.queryByText('Add Day Type')).toBeNull();
+      expect(screen.queryAllByText('lock-closed')).toHaveLength(0);
+      expect(screen.getByText('Monday')).toBeTruthy();
     });
 
     it('still lists a refunded user’s day types by name, locked', () => {
@@ -208,6 +224,14 @@ describe('ScheduleScreen', () => {
       fireEvent.press(screen.getByText('Calendar'));
 
       expect(push).toHaveBeenCalledWith('/calendar');
+    });
+
+    it('is hidden for a free user on Android, where Pro is not offered', () => {
+      jest.replaceProperty(Platform, 'OS', 'android');
+      useProStore.setState({ status: 'no', lastKnown: false });
+      render(<ScheduleScreen />);
+
+      expect(screen.queryByText('Calendar')).toBeNull();
     });
 
     it('opens the calendar for Pro, unlocked', () => {
