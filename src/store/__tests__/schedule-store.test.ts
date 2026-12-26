@@ -563,7 +563,10 @@ describe('Pro schedule data', () => {
 describe('date overrides', () => {
   const noSchool = { kind: 'no-school' as const };
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    // Load from (empty) storage, as the app does, so the last saved dates are known.
+    await mockAsyncStorage.removeItem('@classhop/date-overrides');
+    await useScheduleStore.getState().loadData();
     useScheduleStore.setState({ dayTypes: [], weekdayChoices: {}, overrides: [], history: [] });
   });
 
@@ -663,6 +666,65 @@ describe('date overrides', () => {
     }
 
     expect(await useScheduleStore.getState().importHolidays('US', parseDateKey('2027-01-01'))).toMatchObject({ added: 5 });
+  });
+
+  describe('when saves overlap and fail', () => {
+    let realSet: (key: string, value: string) => Promise<void>;
+    const saves: Array<{ resolve: () => void; reject: (e: Error) => void }> = [];
+    const flush = () => new Promise((r) => setImmediate(r));
+
+    beforeEach(() => {
+      saves.length = 0;
+      realSet = mockAsyncStorage.setItem.getMockImplementation()!;
+      mockAsyncStorage.setItem.mockImplementation((key, value) =>
+        key === '@classhop/date-overrides'
+          ? new Promise<void>((resolve, reject) => saves.push({ resolve: () => realSet(key, value).then(resolve), reject }))
+          : realSet(key, value),
+      );
+    });
+    afterEach(() => mockAsyncStorage.setItem.mockImplementation(realSet));
+
+    it('keeps a newer change that saved when an older one fails', async () => {
+      const a = useScheduleStore.getState().addOverrides(['2027-04-01'], noSchool);
+      await flush();
+      const b = useScheduleStore.getState().addOverrides(['2027-04-02'], noSchool);
+      await flush();
+
+      saves[0].reject(new Error('disk full'));
+      await expect(a).rejects.toThrow('disk full');
+      expect(useScheduleStore.getState().overrides.map((o) => o.date)).toEqual(['2027-04-01', '2027-04-02']);
+
+      saves[1].resolve();
+      await b;
+      expect(useScheduleStore.getState().overrides.map((o) => o.date)).toEqual(['2027-04-01', '2027-04-02']);
+    });
+
+    it('goes back to the dates from the last save that worked', async () => {
+      const a = useScheduleStore.getState().addOverrides(['2027-04-01'], noSchool);
+      await flush();
+      saves[0].resolve();
+      await a;
+      const b = useScheduleStore.getState().addOverrides(['2027-04-02'], noSchool);
+      await flush();
+      saves[1].reject(new Error('disk full'));
+      await expect(b).rejects.toThrow();
+
+      expect(useScheduleStore.getState().overrides.map((o) => o.date)).toEqual(['2027-04-01']);
+    });
+
+    it('goes back to the last saved dates when both fail', async () => {
+      const a = useScheduleStore.getState().addOverrides(['2027-04-01'], noSchool);
+      await flush();
+      const b = useScheduleStore.getState().addOverrides(['2027-04-02'], noSchool);
+      await flush();
+
+      saves[0].reject(new Error('disk full'));
+      await expect(a).rejects.toThrow();
+      saves[1].reject(new Error('disk full'));
+      await expect(b).rejects.toThrow();
+
+      expect(useScheduleStore.getState().overrides).toEqual([]);
+    });
   });
 
   it('adds each date once when two imports overlap', async () => {

@@ -73,8 +73,12 @@ async function persistDays(days: DaySchedule[]) {
   await AsyncStorage.setItem(DAYS_KEY, JSON.stringify(days));
 }
 
+/** The date overrides as last loaded from or written to storage. */
+let savedOverrides: DateOverride[] = [];
+
 async function persistOverrides(overrides: DateOverride[]) {
   await AsyncStorage.setItem(DATE_OVERRIDES_KEY, JSON.stringify(overrides));
+  savedOverrides = overrides;
 }
 
 const byDate = (a: DateOverride, b: DateOverride) => a.date.localeCompare(b.date);
@@ -110,6 +114,7 @@ async function persistTogether(values: Partial<ProScheduleData> & { days?: DaySc
   await AsyncStorage.multiSet(
     keys.flatMap(([field, key]) => (values[field] === undefined ? [] : [[key, JSON.stringify(values[field])]])),
   );
+  if (values.overrides) savedOverrides = values.overrides;
 }
 
 function copyPro({ dayTypes, weekdayChoices, overrides }: ProScheduleData): ProScheduleData {
@@ -230,17 +235,16 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
   };
 
   /**
-   * Shows new overrides at once, then saves them. If the save fails, the old
-   * list comes back (unless something newer replaced it), so the screen never
-   * shows dates that a restart would lose and a retry can add them again.
+   * Shows new overrides at once, then saves them. If the save fails, the list
+   * last saved comes back (unless something newer replaced it), so the screen
+   * never shows dates that a restart would lose and a retry can add them again.
    */
   const commitOverrides = async (overrides: DateOverride[], history: ScheduleSnapshot[]) => {
-    const before = get().overrides;
     set({ overrides, history });
     try {
       await persistOverrides(overrides);
     } catch (e) {
-      if (get().overrides === overrides) set({ overrides: before });
+      if (get().overrides === overrides) set({ overrides: savedOverrides });
       throw e;
     }
   };
@@ -263,8 +267,10 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
       ]);
       try {
         const days = parseJson(await AsyncStorage.getItem(DAYS_KEY), emptyWeek());
+        savedOverrides = overrides;
         set({ days, dayTypes, weekdayChoices, overrides, isLoaded: true });
       } catch {
+        savedOverrides = overrides;
         set({ dayTypes, weekdayChoices, overrides, isLoaded: true });
       }
     },

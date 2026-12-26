@@ -247,15 +247,15 @@ describe('CalendarScreen', () => {
     }
   });
 
-  it('will not save yesterday from an editor left open past midnight', () => {
+  it('moves an editor left open past midnight up to the new today', async () => {
     render(<CalendarScreen />);
     fireEvent.press(screen.getByText('Add Date'));
 
     act(() => jest.advanceTimersByTime(15 * 60 * 60 * 1000));
 
-    expect(screen.getByText('Choose today or a later date.')).toBeTruthy();
+    expect(screen.queryByText('Choose today or a later date.')).toBeNull();
     fireEvent.press(screen.getByText('Save'));
-    expect(useScheduleStore.getState().overrides).toEqual([]);
+    await waitFor(() => expect(useScheduleStore.getState().overrides.map((o) => o.date)).toEqual(['2027-01-02']));
   });
 
   it('ignores a holiday removal confirmed after Pro was lost', async () => {
