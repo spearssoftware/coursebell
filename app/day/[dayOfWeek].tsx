@@ -3,103 +3,92 @@ import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
-  TextInput,
   TouchableOpacity,
-  Switch,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Modal,
 } from 'react-native';
-import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { useSettingsStore } from '../../src/store/settings-store';
-import { EmptyState } from '../../src/components/EmptyState';
-import { endsAfterStart, formatTimeDisplay, parseTime, periodTimeIssue, toMinutes } from '../../src/lib/time-utils';
+import { useProGate } from '../../src/components/ProLock';
+import { PeriodEditor, type CopySource } from '../../src/components/PeriodEditor';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
-import type { Period } from '../../src/types';
+import type { ChoiceWeekday } from '../../src/types';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const LAST_MINUTE = 23 * 60 + 59;
-const DEFAULT_PERIOD_MINUTES = 50;
+
+function isChoiceWeekday(day: number): day is ChoiceWeekday {
+  return day >= 1 && day <= 5;
+}
 
 export default function DayEditorScreen() {
   const { dayOfWeek: dayParam } = useLocalSearchParams<{ dayOfWeek: string }>();
   const dayOfWeek = Math.max(0, Math.min(6, parseInt(dayParam ?? '1', 10) || 0));
-  const router = useRouter();
-  const { days, addPeriod, updatePeriod, deletePeriod, copyDay } = useScheduleStore();
+  const {
+    days,
+    dayTypes,
+    weekdayChoices,
+    addPeriod,
+    updatePeriod,
+    deletePeriod,
+    copyInto,
+    setWeekdayChoice,
+  } = useScheduleStore();
   const { timeBetweenPeriods, warningMinutes } = useSettingsStore();
+  const { isPro } = useProGate();
   const [showCopyModal, setShowCopyModal] = useState(false);
+  const [showUsesModal, setShowUsesModal] = useState(false);
 
-  const daySchedule = days.find((d) => d.dayOfWeek === dayOfWeek);
-  const periods = daySchedule?.periods ?? [];
+  const periods = days.find((d) => d.dayOfWeek === dayOfWeek)?.periods ?? [];
+  const canUseDayType = isPro && isChoiceWeekday(dayOfWeek);
+  const usedType = canUseDayType
+    ? dayTypes.find((t) => t.id === weekdayChoices[dayOfWeek as ChoiceWeekday])
+    : undefined;
 
-  const handleAddPeriod = () => {
-    const lastPeriod = periods[periods.length - 1];
-    // After a period whose end slipped to AM, assume it ran the default length,
-    // so the new period neither lands at night nor overlaps it.
-    const lastEnd = !lastPeriod
-      ? null
-      : endsAfterStart(lastPeriod.startTime, lastPeriod.endTime)
-        ? toMinutes(lastPeriod.endTime)
-        : toMinutes(lastPeriod.startTime) + DEFAULT_PERIOD_MINUTES;
-    const startMins = lastEnd === null ? 8 * 60 : lastEnd + timeBetweenPeriods;
-    // Times past 23:59 would roll the bells over into the next morning.
-    if (startMins > LAST_MINUTE - 1) {
-      Alert.alert('No time left', 'There’s no room for another period before midnight.');
-      return;
-    }
-    const defaultStart = `${String(Math.floor(startMins / 60)).padStart(2, '0')}:${String(startMins % 60).padStart(2, '0')}`;
-    const endMins = Math.min(startMins + DEFAULT_PERIOD_MINUTES, LAST_MINUTE);
-    const endTime = `${String(Math.floor(endMins / 60)).padStart(2, '0')}:${String(endMins % 60).padStart(2, '0')}`;
+  const copySources: CopySource[] = [
+    ...DAY_NAMES.flatMap((name, i) =>
+      i === dayOfWeek
+        ? []
+        : [{ key: `day:${i}`, name, periodCount: days.find((d) => d.dayOfWeek === i)?.periods.length ?? 0 }],
+    ),
+    ...(isPro
+      ? dayTypes.map((t) => ({ key: `type:${t.id}`, name: t.name, periodCount: t.periods.length }))
+      : []),
+  ];
 
-    addPeriod(dayOfWeek, {
-      label: `Period ${periods.length + 1}`,
-      startTime: defaultStart,
-      endTime,
-      bellAtStart: true,
-      bellAtEnd: true,
-      bellBeforeEnd: true,
-    });
-  };
-
-  const handleDeletePeriod = (periodId: string, label: string) => {
-    Alert.alert('Delete Period', `Remove "${label}"?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => deletePeriod(dayOfWeek, periodId),
-      },
-    ]);
-  };
-
-  const handleCopyFrom = (fromDay: number) => {
-    const source = days.find((d) => d.dayOfWeek === fromDay);
-    if (!source || source.periods.length === 0) {
-      Alert.alert('Nothing to copy', `${DAY_NAMES[fromDay]} has no periods.`);
-      setShowCopyModal(false);
-      return;
-    }
-
-    Alert.alert(
-      'Copy Schedule',
-      `Replace ${DAY_NAMES[dayOfWeek]}'s periods with ${DAY_NAMES[fromDay]}'s ${source.periods.length} period(s)?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Copy',
-          onPress: () => {
-            copyDay(fromDay, dayOfWeek);
-            setShowCopyModal(false);
-          },
-        },
-      ],
+  const handleCopyFrom = (key: string) => {
+    const [kind, ref] = key.split(':');
+    copyInto(
+      { kind: 'weekday', dayOfWeek },
+      kind === 'day' ? { kind: 'weekday', dayOfWeek: Number(ref) } : { kind: 'day-type', id: ref },
     );
   };
+
+  const chooseDayType = (dayTypeId: string | null) => {
+    if (isChoiceWeekday(dayOfWeek)) setWeekdayChoice(dayOfWeek, dayTypeId);
+    setShowUsesModal(false);
+  };
+
+  const header = canUseDayType ? (
+    <>
+      <View style={styles.usesCard}>
+        <TouchableOpacity style={styles.usesRow} onPress={() => setShowUsesModal(true)} activeOpacity={0.6}>
+          <Text style={styles.usesLabel}>Uses</Text>
+          <View style={styles.usesValue}>
+            <Text style={styles.usesValueText}>{usedType ? usedType.name : 'Its own periods'}</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.textTertiary} />
+          </View>
+        </TouchableOpacity>
+      </View>
+      {usedType && (
+        <Text style={styles.notInUse}>
+          Not in use while {DAY_NAMES[dayOfWeek]} uses “{usedType.name}”.
+        </Text>
+      )}
+    </>
+  ) : undefined;
 
   return (
     <KeyboardAvoidingView
@@ -119,110 +108,40 @@ export default function DayEditorScreen() {
         }}
       />
 
-      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-        <Text style={styles.sectionTitle}>
-          Periods ({periods.length})
-        </Text>
+      <PeriodEditor
+        name={DAY_NAMES[dayOfWeek]}
+        periods={periods}
+        warningMinutes={warningMinutes}
+        timeBetweenPeriods={timeBetweenPeriods}
+        onAdd={(period) => addPeriod(dayOfWeek, period)}
+        onUpdate={(periodId, updates) => updatePeriod(dayOfWeek, periodId, updates)}
+        onDelete={(periodId) => deletePeriod(dayOfWeek, periodId)}
+        copySources={copySources}
+        onCopyFrom={handleCopyFrom}
+        copyModalVisible={showCopyModal}
+        onCloseCopyModal={() => setShowCopyModal(false)}
+        header={header}
+      />
 
-        {periods.length === 0 && (
-          <EmptyState
-            icon="add-circle-outline"
-            title="No periods yet"
-            subtitle="Tap the button below to add your first period"
-          />
-        )}
-
-        {periods.map((period) => (
-          <View key={period.id} style={styles.periodCard}>
-            <View style={styles.periodHeader}>
-              <TextInput
-                style={styles.periodLabel}
-                value={period.label}
-                onChangeText={(text) => updatePeriod(dayOfWeek, period.id, { label: text })}
-                placeholder="Period name"
-                placeholderTextColor={colors.textTertiary}
-              />
-              <TouchableOpacity
-                onPress={() => handleDeletePeriod(period.id, period.label)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Ionicons name="close-circle" size={22} color={colors.danger} />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.timeRow}>
-              <View style={styles.timeField}>
-                <Text style={styles.timeLabel}>Start</Text>
-                <TimeInput
-                  value={period.startTime}
-                  onChange={(time) => updatePeriod(dayOfWeek, period.id, { startTime: time })}
-                />
-              </View>
-              <Ionicons
-                name="arrow-forward"
-                size={16}
-                color={colors.textTertiary}
-                style={styles.timeArrow}
-              />
-              <View style={styles.timeField}>
-                <Text style={styles.timeLabel}>End</Text>
-                <TimeInput
-                  value={period.endTime}
-                  onChange={(time) => updatePeriod(dayOfWeek, period.id, { endTime: time })}
-                />
-              </View>
-            </View>
-
-            <PeriodTimeWarning period={period} warningMinutes={warningMinutes} />
-
-            <View style={styles.bellSection}>
-              <BellToggle
-                label="Bell at start"
-                value={period.bellAtStart}
-                onChange={(val) => updatePeriod(dayOfWeek, period.id, { bellAtStart: val })}
-              />
-              <BellToggle
-                label="Warning before end"
-                value={period.bellBeforeEnd}
-                onChange={(val) => updatePeriod(dayOfWeek, period.id, { bellBeforeEnd: val })}
-              />
-              <BellToggle
-                label="Bell at end"
-                value={period.bellAtEnd}
-                onChange={(val) => updatePeriod(dayOfWeek, period.id, { bellAtEnd: val })}
-              />
-            </View>
-          </View>
-        ))}
-
-        <TouchableOpacity style={styles.addButton} onPress={handleAddPeriod} activeOpacity={0.7}>
-          <Ionicons name="add-circle-outline" size={22} color={colors.primary} />
-          <Text style={styles.addButtonText}>Add Period</Text>
-        </TouchableOpacity>
-      </ScrollView>
-
-      <Modal visible={showCopyModal} transparent animationType="fade">
+      <Modal visible={showUsesModal} transparent animationType="fade">
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
-          onPress={() => setShowCopyModal(false)}
+          onPress={() => setShowUsesModal(false)}
         >
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Copy from...</Text>
-            {DAY_NAMES.map((name, i) => {
-              if (i === dayOfWeek) return null;
-              const source = days.find((d) => d.dayOfWeek === i);
-              const count = source?.periods.length ?? 0;
+            <Text style={styles.modalTitle}>{DAY_NAMES[dayOfWeek]} uses</Text>
+            {[{ id: null, name: 'Its own periods' }, ...dayTypes].map((option) => {
+              const selected = (usedType?.id ?? null) === option.id;
               return (
                 <TouchableOpacity
-                  key={i}
-                  style={styles.copyOption}
-                  onPress={() => handleCopyFrom(i)}
+                  key={option.id ?? 'own'}
+                  style={styles.option}
+                  onPress={() => chooseDayType(option.id)}
+                  accessibilityState={{ selected }}
                 >
-                  <Text style={styles.copyOptionText}>{name}</Text>
-                  <Text style={styles.copyOptionMeta}>
-                    {count === 0 ? 'No periods' : `${count} period${count === 1 ? '' : 's'}`}
-                  </Text>
+                  <Text style={[styles.optionText, selected && styles.optionSelected]}>{option.name}</Text>
+                  {selected && <Ionicons name="checkmark-circle" size={22} color={colors.primary} />}
                 </TouchableOpacity>
               );
             })}
@@ -233,211 +152,40 @@ export default function DayEditorScreen() {
   );
 }
 
-function BellToggle({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: boolean;
-  onChange: (val: boolean) => void;
-}) {
-  return (
-    <View style={styles.bellRow}>
-      <View style={styles.bellInfo}>
-        <Ionicons
-          name={value ? 'notifications' : 'notifications-off-outline'}
-          size={16}
-          color={value ? colors.primary : colors.textTertiary}
-        />
-        <Text style={styles.bellLabel}>{label}</Text>
-      </View>
-      <Switch
-        value={value}
-        onValueChange={onChange}
-        trackColor={{ false: colors.border, true: colors.primaryLight }}
-        thumbColor={colors.white}
-      />
-    </View>
-  );
-}
-
-function timeWarning(period: Period, warningMinutes: number): string | null {
-  const issue = periodTimeIssue(period, warningMinutes);
-  if (!issue) return null;
-  if (issue.kind === 'nightBell') {
-    return `A bell rings at ${formatTimeDisplay(issue.time)}, in the middle of the night. Double-check AM or PM.`;
-  }
-  const times = `Ends at ${formatTimeDisplay(period.endTime)}, at or before its start at ${formatTimeDisplay(period.startTime)}. Double-check AM or PM.`;
-  const dropped =
-    period.bellAtEnd && period.bellBeforeEnd
-      ? 'end and warning bells'
-      : period.bellAtEnd
-        ? 'end bell'
-        : period.bellBeforeEnd
-          ? 'warning bell'
-          : null;
-  if (!dropped) return times;
-  return period.bellAtStart
-    ? `${times} The start bell still rings, but its ${dropped} won't until this is fixed.`
-    : `${times} Its ${dropped} won't ring until this is fixed.`;
-}
-
-function PeriodTimeWarning({ period, warningMinutes }: { period: Period; warningMinutes: number }) {
-  const warning = timeWarning(period, warningMinutes);
-  if (!warning) return null;
-  return (
-    <View style={styles.timeWarning}>
-      <Ionicons name="warning-outline" size={16} color={colors.danger} />
-      <Text style={styles.timeWarningText}>{warning}</Text>
-    </View>
-  );
-}
-
-function timeToDate(time: string): Date {
-  const { hours, minutes } = parseTime(time);
-  const date = new Date();
-  date.setHours(hours, minutes, 0, 0);
-  return date;
-}
-
-function TimeInput({ value, onChange }: { value: string; onChange: (time: string) => void }) {
-  const handleChange = (_event: DateTimePickerEvent, selected?: Date) => {
-    if (!selected) return;
-    const h = String(selected.getHours()).padStart(2, '0');
-    const m = String(selected.getMinutes()).padStart(2, '0');
-    onChange(`${h}:${m}`);
-  };
-
-  return (
-    <DateTimePicker
-      value={timeToDate(value)}
-      mode="time"
-      display="compact"
-      onChange={handleChange}
-      accentColor={colors.primary}
-      style={styles.timePicker}
-    />
-  );
-}
-
 const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    padding: spacing.md,
-    paddingBottom: spacing.xl * 2,
-  },
-  sectionTitle: {
-    fontSize: fontSize.xs,
-    fontWeight: '600',
-    color: colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginBottom: spacing.sm,
-  },
-  periodCard: {
+  usesCard: {
     backgroundColor: colors.surface,
     borderRadius: borderRadius.md,
+    marginBottom: spacing.sm,
+  },
+  usesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     padding: spacing.md,
-    marginBottom: spacing.sm,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 1,
   },
-  periodHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.sm,
-  },
-  periodLabel: {
-    flex: 1,
-    fontSize: fontSize.lg,
-    fontWeight: '600',
-    color: colors.text,
-    padding: 0,
-    marginRight: spacing.sm,
-  },
-  timeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: spacing.sm,
-  },
-  timeField: {
-    flex: 1,
-  },
-  timeLabel: {
-    fontSize: fontSize.xs,
-    color: colors.textSecondary,
-    marginBottom: spacing.xs,
-    fontWeight: '500',
-  },
-  timeWarning: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.xs,
-    backgroundColor: colors.dangerLight,
-    borderRadius: borderRadius.sm,
-    padding: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  timeWarningText: {
-    flex: 1,
-    fontSize: fontSize.sm,
-    color: colors.danger,
-  },
-  timePicker: {
-    alignSelf: 'flex-start',
-  },
-  timeArrow: {
-    marginHorizontal: spacing.sm,
-    marginTop: spacing.md,
-  },
-  bellSection: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    paddingTop: spacing.sm,
-    gap: spacing.xs,
-  },
-  bellRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 2,
-  },
-  bellInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  bellLabel: {
-    fontSize: fontSize.sm,
-    color: colors.textSecondary,
-  },
-  addButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.md,
-    borderWidth: 1.5,
-    borderColor: colors.primary,
-    borderRadius: borderRadius.md,
-    borderStyle: 'dashed',
-    marginTop: spacing.sm,
-  },
-  addButtonText: {
+  usesLabel: {
     fontSize: fontSize.md,
-    fontWeight: '600',
-    color: colors.primary,
+    fontWeight: '500',
+    color: colors.text,
+  },
+  usesValue: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  usesValueText: {
+    fontSize: fontSize.md,
+    color: colors.textSecondary,
+  },
+  notInUse: {
+    fontSize: fontSize.sm,
+    color: colors.textSecondary,
+    marginBottom: spacing.md,
+    marginLeft: spacing.xs,
   },
   modalOverlay: {
     flex: 1,
@@ -456,7 +204,7 @@ const styles = StyleSheet.create({
     color: colors.text,
     marginBottom: spacing.md,
   },
-  copyOption: {
+  option: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -464,13 +212,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
-  copyOptionText: {
+  optionText: {
     fontSize: fontSize.md,
     color: colors.text,
-    fontWeight: '500',
   },
-  copyOptionMeta: {
-    fontSize: fontSize.sm,
-    color: colors.textTertiary,
+  optionSelected: {
+    color: colors.primary,
+    fontWeight: '600',
   },
 });
