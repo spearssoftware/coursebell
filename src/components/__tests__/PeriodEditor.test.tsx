@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useRouter } from 'expo-router';
 import { useAudioPlayer } from 'expo-audio';
 import { useProStore } from '../../store/pro-store';
@@ -99,7 +99,7 @@ describe('PeriodEditor — Pro user', () => {
     expect(screen.getByText('8-Bit')).toBeTruthy();
     expect(screen.getByText('10 min')).toBeTruthy();
     expect(screen.getByLabelText('Green').props.accessibilityState).toEqual({ selected: true });
-    expect(screen.getByLabelText('No colour').props.accessibilityState).toEqual({ selected: false });
+    expect(screen.getByLabelText('None').props.accessibilityState).toEqual({ selected: false });
   });
 
   describe('extra warning stepper', () => {
@@ -148,7 +148,7 @@ describe('PeriodEditor — Pro user', () => {
     renderEditor([{ ...period, colour: 'red' }]);
 
     fireEvent.press(screen.getByLabelText('Indigo'));
-    fireEvent.press(screen.getByLabelText('No colour'));
+    fireEvent.press(screen.getByLabelText('None'));
 
     expect(onUpdate.mock.calls).toEqual([
       ['p-1', { colour: 'indigo' }],
@@ -192,5 +192,58 @@ describe('PeriodEditor — Pro user', () => {
     fireEvent.press(screen.getByLabelText('Blue'));
 
     expect(onUpdate).not.toHaveBeenCalled();
+  });
+
+  it('shows stored values the bells would ignore as Default and Off', () => {
+    renderEditor([{ ...period, soundOverride: 'constructor' as Period['soundOverride'], extraWarningMinutes: 20 }]);
+
+    expect(screen.getByText('Default')).toBeTruthy();
+    expect(screen.getByText('Off')).toBeTruthy();
+  });
+
+  it('closes the sound picker from the backdrop but not from its title', () => {
+    renderEditor();
+    fireEvent.press(screen.getByLabelText('Sound: Default'));
+
+    fireEvent.press(screen.getByText('Every bell of this period uses it. Default uses the Settings sounds.'));
+    expect(screen.getByText('School Bell')).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText('Close'));
+    expect(screen.queryByText('School Bell')).toBeNull();
+  });
+
+  it('does not reopen the sound picker after a refund and a new purchase', () => {
+    renderEditor();
+    fireEvent.press(screen.getByLabelText('Sound: Default'));
+    expect(screen.getByText('School Bell')).toBeTruthy();
+
+    act(() => useProStore.setState({ status: 'no', lastKnown: false }));
+    expect(screen.getByText('Pro options')).toBeTruthy();
+    act(() => useProStore.setState({ status: 'yes', lastKnown: true }));
+
+    expect(screen.getByText('Sound')).toBeTruthy();
+    expect(screen.queryByText('School Bell')).toBeNull();
+  });
+});
+
+describe('PeriodEditor — AM/PM warning and the extra warning', () => {
+  const night: Period = { ...period, startTime: '01:00', endTime: '01:50', bellAtStart: false, bellAtEnd: false, bellBeforeEnd: false, extraWarningMinutes: 10 };
+
+  it('warns a Pro user about an extra warning that rings at night', () => {
+    useProStore.setState({ status: 'yes', lastKnown: true });
+    renderEditor([night]);
+    expect(screen.getByText(/A bell rings at 1:40 AM, in the middle of the night/)).toBeTruthy();
+  });
+
+  it('does not warn a free user about a stored extra warning that does not ring', () => {
+    useProStore.setState({ status: 'no', lastKnown: false });
+    renderEditor([night]);
+    expect(screen.queryByText(/middle of the night/)).toBeNull();
+  });
+
+  it('says an extra warning will not ring when the end is before the start', () => {
+    useProStore.setState({ status: 'yes', lastKnown: true });
+    renderEditor([{ ...night, startTime: '13:00', endTime: '01:50' }]);
+    expect(screen.getByText(/Its warning bell won't ring until this is fixed/)).toBeTruthy();
   });
 });

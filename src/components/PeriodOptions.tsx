@@ -1,14 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, ScrollView } from 'react-native';
 import { useAudioPlayer } from 'expo-audio';
 import { Ionicons } from '@expo/vector-icons';
 import { isProNow, LockBadge, useProGate } from './ProLock';
 import { SOUND_ASSETS } from '../lib/sound-catalog';
+import { extraWarningMinutesOf, MAX_EXTRA_WARNING } from '../lib/time-utils';
 import { colors, spacing, borderRadius, fontSize, periodColours, PERIOD_COLOUR_NAMES } from '../theme';
-import { BELL_SOUND_IDS, BELL_SOUND_LABELS, PERIOD_COLOURS } from '../types';
+import { BELL_SOUND_IDS, BELL_SOUND_LABELS, PERIOD_COLOURS, isBellSound } from '../types';
 import type { BellSound, Period, PeriodColour } from '../types';
-
-const MAX_EXTRA_WARNING = 15;
 
 interface PeriodOptionsProps {
   period: Period;
@@ -22,6 +21,11 @@ interface PeriodOptionsProps {
 export function PeriodOptions({ period, onUpdate }: PeriodOptionsProps) {
   const { isPro, requirePro } = useProGate();
   const [pickingSound, setPickingSound] = useState(false);
+
+  // Close the picker on a refund, so buying again doesn't bring it back unasked.
+  useEffect(() => {
+    if (!isPro) setPickingSound(false);
+  }, [isPro]);
 
   if (!isPro) {
     return (
@@ -44,9 +48,10 @@ export function PeriodOptions({ period, onUpdate }: PeriodOptionsProps) {
     if (isProNow()) onUpdate(updates);
   };
 
-  const sound = period.soundOverride;
-  const soundName = sound !== undefined && sound in BELL_SOUND_LABELS ? BELL_SOUND_LABELS[sound] : 'Default';
-  const extra = period.extraWarningMinutes ?? 0;
+  // A stored value the engine would ignore shows as Default or Off.
+  const sound = isBellSound(period.soundOverride) ? period.soundOverride : undefined;
+  const soundName = sound ? BELL_SOUND_LABELS[sound] : 'Default';
+  const extra = extraWarningMinutesOf(period) ?? 0;
 
   return (
     <View style={styles.section}>
@@ -71,6 +76,7 @@ export function PeriodOptions({ period, onUpdate }: PeriodOptionsProps) {
             style={styles.stepperBtn}
             onPress={() => update({ extraWarningMinutes: extra > 1 ? extra - 1 : undefined })}
             disabled={extra === 0}
+            accessibilityRole="button"
             accessibilityLabel="Shorter extra warning"
           >
             <Ionicons name="remove" size={18} color={extra === 0 ? colors.textTertiary : colors.primary} />
@@ -80,6 +86,7 @@ export function PeriodOptions({ period, onUpdate }: PeriodOptionsProps) {
             style={styles.stepperBtn}
             onPress={() => update({ extraWarningMinutes: Math.min(extra + 1, MAX_EXTRA_WARNING) })}
             disabled={extra >= MAX_EXTRA_WARNING}
+            accessibilityRole="button"
             accessibilityLabel="Longer extra warning"
           >
             <Ionicons name="add" size={18} color={extra >= MAX_EXTRA_WARNING ? colors.textTertiary : colors.primary} />
@@ -91,7 +98,7 @@ export function PeriodOptions({ period, onUpdate }: PeriodOptionsProps) {
         <Text style={styles.rowLabel}>Colour</Text>
         <View style={styles.swatches}>
           <ColourChoice
-            label="No colour"
+            label="None"
             selected={period.colour === undefined}
             onPress={() => update({ colour: undefined })}
           />
@@ -173,7 +180,14 @@ function SoundPickerModal({
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={onClose}>
+      <View style={styles.modalOverlay}>
+        {/* The backdrop is a sibling, not a parent, so VoiceOver reaches each option. */}
+        <TouchableOpacity
+          style={StyleSheet.absoluteFill}
+          activeOpacity={1}
+          onPress={onClose}
+          accessibilityLabel="Close"
+        />
         <View style={styles.modalContent}>
           <Text style={styles.modalTitle}>Sound</Text>
           <Text style={styles.modalHint}>Every bell of this period uses it. Default uses the Settings sounds.</Text>
@@ -195,7 +209,7 @@ function SoundPickerModal({
             <Text style={styles.doneText}>Done</Text>
           </TouchableOpacity>
         </View>
-      </TouchableOpacity>
+      </View>
     </Modal>
   );
 }

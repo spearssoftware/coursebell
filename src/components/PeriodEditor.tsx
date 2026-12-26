@@ -14,7 +14,8 @@ import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/dat
 import { Ionicons } from '@expo/vector-icons';
 import { EmptyState } from './EmptyState';
 import { PeriodOptions } from './PeriodOptions';
-import { endsAfterStart, formatTimeDisplay, parseTime, periodTimeIssue, toMinutes } from '../lib/time-utils';
+import { endsAfterStart, extraWarningMinutesOf, formatTimeDisplay, parseTime, periodTimeIssue, toMinutes } from '../lib/time-utils';
+import { selectIsPro, useProStore } from '../store/pro-store';
 import { colors, spacing, borderRadius, fontSize } from '../theme';
 import type { NewPeriod } from '../store/schedule-store';
 import type { Period } from '../types';
@@ -278,12 +279,13 @@ function timeWarning(period: Period, warningMinutes: number): string | null {
     return `A bell rings at ${formatTimeDisplay(issue.time)}, in the middle of the night. Double-check AM or PM.`;
   }
   const times = `Ends at ${formatTimeDisplay(period.endTime)}, at or before its start at ${formatTimeDisplay(period.startTime)}. Double-check AM or PM.`;
+  const warns = period.bellBeforeEnd || extraWarningMinutesOf(period) !== undefined;
   const dropped =
-    period.bellAtEnd && period.bellBeforeEnd
+    period.bellAtEnd && warns
       ? 'end and warning bells'
       : period.bellAtEnd
         ? 'end bell'
-        : period.bellBeforeEnd
+        : warns
           ? 'warning bell'
           : null;
   if (!dropped) return times;
@@ -293,7 +295,9 @@ function timeWarning(period: Period, warningMinutes: number): string | null {
 }
 
 function PeriodTimeWarning({ period, warningMinutes }: { period: Period; warningMinutes: number }) {
-  const warning = timeWarning(period, warningMinutes);
+  // Without Pro a stored extra warning doesn't ring, so it can't be the problem.
+  const isPro = useProStore(selectIsPro);
+  const warning = timeWarning(isPro ? period : { ...period, extraWarningMinutes: undefined }, warningMinutes);
   if (!warning) return null;
   return (
     <View style={styles.timeWarning}>

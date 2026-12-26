@@ -1,6 +1,6 @@
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { formatTimeDisplay } from '../lib/time-utils';
+import { extraWarningMinutesOf, formatTimeDisplay } from '../lib/time-utils';
 import { colors, spacing, borderRadius, fontSize, periodColourValue, PERIOD_COLOUR_NAMES } from '../theme';
 import type { Period, PeriodColour } from '../types';
 
@@ -32,7 +32,9 @@ interface PeriodRowProps {
 }
 
 export function PeriodRow({ period, isActive = false, isPast = false }: PeriodRowProps) {
-  const hasBell = period.bellAtStart || period.bellAtEnd || period.bellBeforeEnd;
+  // Callers pass a free user's periods without Pro options, so an extra warning here rings.
+  const hasBell =
+    period.bellAtStart || period.bellAtEnd || period.bellBeforeEnd || extraWarningMinutesOf(period) !== undefined;
   const iconColor = isActive ? colors.primary : isPast ? colors.textTertiary : colors.textSecondary;
 
   return (
@@ -97,12 +99,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs + 2,
+    marginBottom: 2,
   },
   label: {
+    flexShrink: 1,
     fontSize: fontSize.md,
     fontWeight: '600',
     color: colors.text,
-    marginBottom: 2,
   },
   activeLabel: {
     color: colors.primary,
