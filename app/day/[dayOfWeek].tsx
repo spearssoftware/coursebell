@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -44,6 +44,9 @@ export default function DayEditorScreen() {
 
   const periods = days.find((d) => d.dayOfWeek === dayOfWeek)?.periods ?? [];
   const canUseDayType = isPro && isChoiceWeekday(dayOfWeek);
+  useEffect(() => {
+    if (!canUseDayType) setShowUsesModal(false);
+  }, [canUseDayType]);
   const usedType = canUseDayType
     ? dayTypes.find((t) => t.id === weekdayChoices[dayOfWeek as ChoiceWeekday])
     : undefined;
@@ -127,7 +130,7 @@ export default function DayEditorScreen() {
         header={header}
       />
 
-      <Modal visible={showUsesModal && canUseDayType} transparent animationType="fade">
+      <Modal visible={showUsesModal} transparent animationType="fade">
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}

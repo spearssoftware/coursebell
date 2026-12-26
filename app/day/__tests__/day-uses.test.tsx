@@ -91,7 +91,9 @@ describe('weekday choices after Pro is lost', () => {
     act(() => useProStore.setState({ status: 'no', lastKnown: false }));
 
     expect(screen.queryByText('Early Release')).toBeNull();
-    expect(useScheduleStore.getState().weekdayChoices).toEqual({});
+
+    act(() => useProStore.setState({ status: 'yes', lastKnown: true }));
+    expect(screen.queryByText('Early Release')).toBeNull();
   });
 
   it('ignores a day type copy confirmed after Pro went away', async () => {

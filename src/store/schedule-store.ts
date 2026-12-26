@@ -140,10 +140,10 @@ function parseJson<T>(json: string | null, fallback: T): T {
   return json ? (JSON.parse(json) as T) : fallback;
 }
 
-async function readOptional<T>(key: string, fallback: T, isValid: (value: unknown) => boolean): Promise<T> {
+async function readOptional<T>(key: string, fallback: T, parse: (value: unknown) => T | null): Promise<T> {
   try {
-    const value: unknown = parseJson(await AsyncStorage.getItem(key), fallback);
-    if (isValid(value)) return value as T;
+    const parsed = parse(parseJson(await AsyncStorage.getItem(key), fallback));
+    if (parsed !== null) return parsed;
     console.warn(`Ignoring ${key}: it does not hold the expected shape`);
   } catch (e) {
     console.warn(`Could not read ${key}; using an empty value`, e);
@@ -151,12 +151,24 @@ async function readOptional<T>(key: string, fallback: T, isValid: (value: unknow
   return fallback;
 }
 
-const isPlainObject = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value);
-const isRecord = (value: unknown): value is Record<string, unknown> => isPlainObject(value);
-const isDayTypeList = (value: unknown) =>
-  Array.isArray(value) && value.every((t) => isRecord(t) && typeof t.id === 'string' && Array.isArray(t.periods));
-const isOverrideList = (value: unknown) =>
-  Array.isArray(value) && value.every((o) => isRecord(o) && typeof o.date === 'string' && typeof o.kind === 'string');
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Keeps the well-formed items of a stored list, so one bad entry cannot cost the rest. */
+function validItems<T>(isItem: (item: Record<string, unknown>) => boolean) {
+  return (value: unknown): T[] | null => {
+    if (!Array.isArray(value)) return null;
+    const kept = value.filter((item) => isRecord(item) && isItem(item));
+    if (kept.length < value.length) console.warn(`Dropped ${value.length - kept.length} malformed stored item(s)`);
+    return kept as T[];
+  };
+}
+
+const parseDayTypes = validItems<DayType>(
+  (t) => typeof t.id === 'string' && typeof t.name === 'string' && Array.isArray(t.periods),
+);
+const parseOverrides = validItems<DateOverride>((o) => typeof o.date === 'string' && typeof o.kind === 'string');
+const parseChoices = (value: unknown) => (isRecord(value) ? (value as WeekdayChoices) : null);
 
 interface ScheduleState extends ProScheduleData {
   days: DaySchedule[];
@@ -229,9 +241,9 @@ export const useScheduleStore = create<ScheduleState>((set, get) => {
       // The Pro keys load on their own, so a bad Pro value never costs the
       // weekday schedule its bells.
       const [dayTypes, weekdayChoices, overrides] = await Promise.all([
-        readOptional<DayType[]>(DAY_TYPES_KEY, [], isDayTypeList),
-        readOptional<WeekdayChoices>(WEEKDAY_CHOICES_KEY, {}, isPlainObject),
-        readOptional<DateOverride[]>(DATE_OVERRIDES_KEY, [], isOverrideList),
+        readOptional<DayType[]>(DAY_TYPES_KEY, [], parseDayTypes),
+        readOptional<WeekdayChoices>(WEEKDAY_CHOICES_KEY, {}, parseChoices),
+        readOptional<DateOverride[]>(DATE_OVERRIDES_KEY, [], parseOverrides),
       ]);
       try {
         const days = parseJson(await AsyncStorage.getItem(DAYS_KEY), emptyWeek());
