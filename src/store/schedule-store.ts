@@ -72,7 +72,11 @@ async function persistDays(days: DaySchedule[]) {
   await AsyncStorage.setItem(DAYS_KEY, JSON.stringify(days));
 }
 
-/** The date overrides as last loaded from or written to storage. */
+/**
+ * The date overrides as last loaded from or written to storage. AsyncStorage
+ * runs writes one at a time in the order they were made, so a write that
+ * reports back finds every earlier one finished.
+ */
 let savedOverrides: DateOverride[] = [];
 
 async function persistOverrides(overrides: DateOverride[]) {
