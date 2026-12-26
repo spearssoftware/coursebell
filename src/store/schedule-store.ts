@@ -1,13 +1,32 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { generateId } from '../lib/id';
-import type { DaySchedule, Period, ScheduleSnapshot } from '../types';
+import type {
+  ChoiceWeekday,
+  DateOverride,
+  DaySchedule,
+  DayType,
+  Period,
+  ProScheduleData,
+  ScheduleSnapshot,
+  WeekdayChoices,
+} from '../types';
 
+// @classhop/days keeps the shape it had before Pro; Pro data lives in its own
+// keys so an existing schedule is never rewritten by an update.
 const DAYS_KEY = '@classhop/days';
+const DAY_TYPES_KEY = '@classhop/day-types';
+const WEEKDAY_CHOICES_KEY = '@classhop/weekday-choices';
+const DATE_OVERRIDES_KEY = '@classhop/date-overrides';
 const HISTORY_KEY = '@classhop/schedule-history';
 const MAX_HISTORY = 20;
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+export type NewPeriod = Omit<Period, 'id' | 'sortOrder'>;
+
+/** A weekday or a day type: the two things that hold periods. */
+export type PeriodOwner = { kind: 'weekday'; dayOfWeek: number } | { kind: 'day-type'; id: string };
 
 function emptyWeek(): DaySchedule[] {
   return Array.from({ length: 7 }, (_, i) => ({
@@ -16,152 +35,329 @@ function emptyWeek(): DaySchedule[] {
   }));
 }
 
+// Pure period-list edits shared by weekdays and day types.
+
+export function appendPeriod(periods: Period[], period: NewPeriod): Period[] {
+  return [...periods, { ...period, id: generateId(), sortOrder: periods.length }];
+}
+
+export function patchPeriod(periods: Period[], periodId: string, updates: Partial<Period>): Period[] {
+  return periods.map((p) => (p.id === periodId ? { ...p, ...updates } : p));
+}
+
+export function removePeriod(periods: Period[], periodId: string): Period[] {
+  return periods.filter((p) => p.id !== periodId).map((p, i) => ({ ...p, sortOrder: i }));
+}
+
+export function clonePeriods(periods: Period[]): Period[] {
+  return periods.map((p, i) => ({ ...p, id: generateId(), sortOrder: i }));
+}
+
+/** Why a day type name can't be used, or null if it can. Ignores case and surrounding spaces. */
+export function dayTypeNameError(name: string, dayTypes: DayType[], exceptId?: string): string | null {
+  const trimmed = name.trim();
+  if (!trimmed) return 'Enter a name.';
+  const taken = dayTypes.some(
+    (t) => t.id !== exceptId && t.name.trim().toLowerCase() === trimmed.toLowerCase(),
+  );
+  return taken ? 'A day type with that name already exists.' : null;
+}
+
+function isChoiceWeekday(day: number): day is ChoiceWeekday {
+  return day >= 1 && day <= 5;
+}
+
 async function persistDays(days: DaySchedule[]) {
   await AsyncStorage.setItem(DAYS_KEY, JSON.stringify(days));
 }
 
+async function persistDayTypes(dayTypes: DayType[]) {
+  await AsyncStorage.setItem(DAY_TYPES_KEY, JSON.stringify(dayTypes));
+}
+
+async function persistChoices(choices: WeekdayChoices) {
+  await AsyncStorage.setItem(WEEKDAY_CHOICES_KEY, JSON.stringify(choices));
+}
+
+async function persistOverrides(overrides: DateOverride[]) {
+  await AsyncStorage.setItem(DATE_OVERRIDES_KEY, JSON.stringify(overrides));
+}
+
+function copyPro({ dayTypes, weekdayChoices, overrides }: ProScheduleData): ProScheduleData {
+  return {
+    dayTypes: dayTypes.map((t) => ({ ...t, periods: [...t.periods] })),
+    weekdayChoices: { ...weekdayChoices },
+    overrides: overrides.map((o) => ({ ...o })),
+  };
+}
+
 async function takeSnapshot(
   label: string,
-  days: DaySchedule[],
-  currentHistory: ScheduleSnapshot[],
+  state: ScheduleState,
 ): Promise<ScheduleSnapshot[]> {
   const snapshot: ScheduleSnapshot = {
     id: generateId(),
     timestamp: Date.now(),
     label,
-    days: days.map((d) => ({ ...d, periods: [...d.periods] })),
+    days: state.days.map((d) => ({ ...d, periods: [...d.periods] })),
+    pro: copyPro(state),
   };
-  const updated = [snapshot, ...currentHistory].slice(0, MAX_HISTORY);
+  const updated = [snapshot, ...state.history].slice(0, MAX_HISTORY);
   await AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(updated));
   return updated;
 }
 
-interface ScheduleState {
+function parseJson<T>(json: string | null, fallback: T): T {
+  return json ? (JSON.parse(json) as T) : fallback;
+}
+
+interface ScheduleState extends ProScheduleData {
   days: DaySchedule[];
   isLoaded: boolean;
   history: ScheduleSnapshot[];
 
   loadData: () => Promise<void>;
   loadHistory: () => Promise<void>;
-  addPeriod: (dayOfWeek: number, period: Omit<Period, 'id' | 'sortOrder'>) => Promise<void>;
+  addPeriod: (dayOfWeek: number, period: NewPeriod) => Promise<void>;
   updatePeriod: (dayOfWeek: number, periodId: string, updates: Partial<Period>) => Promise<void>;
   deletePeriod: (dayOfWeek: number, periodId: string) => Promise<void>;
   copyDay: (fromDay: number, toDay: number) => Promise<void>;
   importSchedule: (days: DaySchedule[]) => Promise<void>;
   restoreSnapshot: (id: string) => Promise<void>;
   clearHistory: () => Promise<void>;
+
+  /** Adds a day type with no periods and returns its id, or null if the name is not allowed. */
+  addDayType: (name: string) => Promise<string | null>;
+  renameDayType: (id: string, name: string) => Promise<boolean>;
+  /** Deletes a day type; weekdays using it go back to their own periods and its date overrides are deleted. */
+  deleteDayType: (id: string) => Promise<void>;
+  addDayTypePeriod: (id: string, period: NewPeriod) => Promise<void>;
+  updateDayTypePeriod: (id: string, periodId: string, updates: Partial<Period>) => Promise<void>;
+  deleteDayTypePeriod: (id: string, periodId: string) => Promise<void>;
+  /** Replaces the target's periods with copies of the source's. A weekday target goes back to its own periods. */
+  copyInto: (target: PeriodOwner, source: PeriodOwner) => Promise<void>;
+  setWeekdayChoice: (dayOfWeek: ChoiceWeekday, dayTypeId: string | null) => Promise<void>;
 }
 
-export const useScheduleStore = create<ScheduleState>((set, get) => ({
-  days: emptyWeek(),
-  isLoaded: false,
-  history: [],
+export const useScheduleStore = create<ScheduleState>((set, get) => {
+  const periodsOf = (owner: PeriodOwner): Period[] | undefined =>
+    owner.kind === 'weekday'
+      ? get().days.find((d) => d.dayOfWeek === owner.dayOfWeek)?.periods
+      : get().dayTypes.find((t) => t.id === owner.id)?.periods;
 
-  loadData: async () => {
-    try {
-      const json = await AsyncStorage.getItem(DAYS_KEY);
-      const days: DaySchedule[] = json ? JSON.parse(json) : emptyWeek();
-      set({ days, isLoaded: true });
-    } catch {
-      set({ isLoaded: true });
-    }
-  },
+  const ownerName = (owner: PeriodOwner): string =>
+    owner.kind === 'weekday'
+      ? DAY_NAMES[owner.dayOfWeek] ?? String(owner.dayOfWeek)
+      : get().dayTypes.find((t) => t.id === owner.id)?.name ?? 'day type';
 
-  loadHistory: async () => {
-    try {
-      const json = await AsyncStorage.getItem(HISTORY_KEY);
-      const history: ScheduleSnapshot[] = json ? JSON.parse(json) : [];
-      set({ history });
-    } catch {
-      // silently fail
-    }
-  },
+  const mapDayType = (id: string, edit: (periods: Period[]) => Period[]): DayType[] =>
+    get().dayTypes.map((t) => (t.id === id ? { ...t, periods: edit(t.periods) } : t));
 
-  addPeriod: async (dayOfWeek: number, period: Omit<Period, 'id' | 'sortOrder'>) => {
-    const history = await takeSnapshot('Before adding period', get().days, get().history);
-    const days = get().days.map((d) => {
-      if (d.dayOfWeek !== dayOfWeek) return d;
-      const sortOrder = d.periods.length;
-      const newPeriod: Period = { ...period, id: generateId(), sortOrder };
-      return { ...d, periods: [...d.periods, newPeriod] };
-    });
-    set({ days, history });
-    await persistDays(days);
-  },
+  // Writing periods into a weekday makes it ring them again.
+  const withoutChoice = (dayOfWeek: number): WeekdayChoices => {
+    const choices = { ...get().weekdayChoices };
+    if (isChoiceWeekday(dayOfWeek)) delete choices[dayOfWeek];
+    return choices;
+  };
 
-  updatePeriod: async (dayOfWeek: number, periodId: string, updates: Partial<Period>) => {
-    const days = get().days.map((d) => {
-      if (d.dayOfWeek !== dayOfWeek) return d;
-      return {
-        ...d,
-        periods: d.periods.map((p) => (p.id === periodId ? { ...p, ...updates } : p)),
-      };
-    });
-    set({ days });
-    await persistDays(days);
-  },
+  return {
+    days: emptyWeek(),
+    dayTypes: [],
+    weekdayChoices: {},
+    overrides: [],
+    isLoaded: false,
+    history: [],
 
-  deletePeriod: async (dayOfWeek: number, periodId: string) => {
-    const currentPeriod = get()
-      .days.find((d) => d.dayOfWeek === dayOfWeek)
-      ?.periods.find((p) => p.id === periodId);
-    const label = currentPeriod ? `Before deleting ${currentPeriod.label}` : 'Before deleting period';
-    const history = await takeSnapshot(label, get().days, get().history);
-    const days = get().days.map((d) => {
-      if (d.dayOfWeek !== dayOfWeek) return d;
-      const filtered = d.periods
-        .filter((p) => p.id !== periodId)
-        .map((p, i) => ({ ...p, sortOrder: i }));
-      return { ...d, periods: filtered };
-    });
-    set({ days, history });
-    await persistDays(days);
-  },
+    loadData: async () => {
+      try {
+        const [daysJson, dayTypesJson, choicesJson, overridesJson] = await Promise.all([
+          AsyncStorage.getItem(DAYS_KEY),
+          AsyncStorage.getItem(DAY_TYPES_KEY),
+          AsyncStorage.getItem(WEEKDAY_CHOICES_KEY),
+          AsyncStorage.getItem(DATE_OVERRIDES_KEY),
+        ]);
+        set({
+          days: parseJson(daysJson, emptyWeek()),
+          dayTypes: parseJson<DayType[]>(dayTypesJson, []),
+          weekdayChoices: parseJson<WeekdayChoices>(choicesJson, {}),
+          overrides: parseJson<DateOverride[]>(overridesJson, []),
+          isLoaded: true,
+        });
+      } catch {
+        set({ isLoaded: true });
+      }
+    },
 
-  copyDay: async (fromDay: number, toDay: number) => {
-    const fromName = DAY_NAMES[fromDay] ?? fromDay;
-    const toName = DAY_NAMES[toDay] ?? toDay;
-    const history = await takeSnapshot(
-      `Before copying ${fromName} to ${toName}`,
-      get().days,
-      get().history,
-    );
-    const source = get().days.find((d) => d.dayOfWeek === fromDay);
-    if (!source) return;
+    loadHistory: async () => {
+      try {
+        const json = await AsyncStorage.getItem(HISTORY_KEY);
+        const history: ScheduleSnapshot[] = json ? JSON.parse(json) : [];
+        set({ history });
+      } catch {
+        // silently fail
+      }
+    },
 
-    const copiedPeriods = source.periods.map((p, i) => ({
-      ...p,
-      id: generateId(),
-      sortOrder: i,
-    }));
+    addPeriod: async (dayOfWeek, period) => {
+      const history = await takeSnapshot('Before adding period', get());
+      const days = get().days.map((d) =>
+        d.dayOfWeek === dayOfWeek ? { ...d, periods: appendPeriod(d.periods, period) } : d,
+      );
+      set({ days, history });
+      await persistDays(days);
+    },
 
-    const days = get().days.map((d) =>
-      d.dayOfWeek === toDay ? { ...d, periods: copiedPeriods } : d,
-    );
-    set({ days, history });
-    await persistDays(days);
-  },
+    updatePeriod: async (dayOfWeek, periodId, updates) => {
+      const days = get().days.map((d) =>
+        d.dayOfWeek === dayOfWeek ? { ...d, periods: patchPeriod(d.periods, periodId, updates) } : d,
+      );
+      set({ days });
+      await persistDays(days);
+    },
 
-  importSchedule: async (days: DaySchedule[]) => {
-    const history = await takeSnapshot('Before importing schedule', get().days, get().history);
-    const merged = emptyWeek().map((empty) => {
-      const imported = days.find((d) => d.dayOfWeek === empty.dayOfWeek);
-      return imported ?? empty;
-    });
-    set({ days: merged, history });
-    await persistDays(merged);
-  },
+    deletePeriod: async (dayOfWeek, periodId) => {
+      const currentPeriod = get()
+        .days.find((d) => d.dayOfWeek === dayOfWeek)
+        ?.periods.find((p) => p.id === periodId);
+      const label = currentPeriod ? `Before deleting ${currentPeriod.label}` : 'Before deleting period';
+      const history = await takeSnapshot(label, get());
+      const days = get().days.map((d) =>
+        d.dayOfWeek === dayOfWeek ? { ...d, periods: removePeriod(d.periods, periodId) } : d,
+      );
+      set({ days, history });
+      await persistDays(days);
+    },
 
-  restoreSnapshot: async (id: string) => {
-    const snapshot = get().history.find((s) => s.id === id);
-    if (!snapshot) return;
-    const history = await takeSnapshot('Before restoring snapshot', get().days, get().history);
-    set({ days: snapshot.days, history });
-    await persistDays(snapshot.days);
-  },
+    copyDay: async (fromDay, toDay) => {
+      await get().copyInto({ kind: 'weekday', dayOfWeek: toDay }, { kind: 'weekday', dayOfWeek: fromDay });
+    },
 
-  clearHistory: async () => {
-    await AsyncStorage.removeItem(HISTORY_KEY);
-    set({ history: [] });
-  },
-}));
+    copyInto: async (target, source) => {
+      const history = await takeSnapshot(
+        `Before copying ${ownerName(source)} to ${ownerName(target)}`,
+        get(),
+      );
+      const sourcePeriods = periodsOf(source);
+      if (!sourcePeriods) return;
+      const copied = clonePeriods(sourcePeriods);
+
+      if (target.kind === 'weekday') {
+        const days = get().days.map((d) =>
+          d.dayOfWeek === target.dayOfWeek ? { ...d, periods: copied } : d,
+        );
+        const weekdayChoices = withoutChoice(target.dayOfWeek);
+        set({ days, weekdayChoices, history });
+        await Promise.all([persistDays(days), persistChoices(weekdayChoices)]);
+      } else {
+        const dayTypes = mapDayType(target.id, () => copied);
+        set({ dayTypes, history });
+        await persistDayTypes(dayTypes);
+      }
+    },
+
+    importSchedule: async (days) => {
+      const history = await takeSnapshot('Before importing schedule', get());
+      const merged = emptyWeek().map((empty) => {
+        const imported = days.find((d) => d.dayOfWeek === empty.dayOfWeek);
+        return imported ?? empty;
+      });
+      // Every weekday was rewritten, so none stays behind a day type; day
+      // types and date overrides are kept.
+      set({ days: merged, weekdayChoices: {}, history });
+      await Promise.all([persistDays(merged), persistChoices({})]);
+    },
+
+    restoreSnapshot: async (id) => {
+      const snapshot = get().history.find((s) => s.id === id);
+      if (!snapshot) return;
+      const history = await takeSnapshot('Before restoring snapshot', get());
+      if (snapshot.pro) {
+        const pro = copyPro(snapshot.pro);
+        set({ days: snapshot.days, ...pro, history });
+        await Promise.all([
+          persistDays(snapshot.days),
+          persistDayTypes(pro.dayTypes),
+          persistChoices(pro.weekdayChoices),
+          persistOverrides(pro.overrides),
+        ]);
+        return;
+      }
+      // A snapshot from before Pro holds only weekdays: restore them as they
+      // were and leave day types and date overrides alone.
+      set({ days: snapshot.days, weekdayChoices: {}, history });
+      await Promise.all([persistDays(snapshot.days), persistChoices({})]);
+    },
+
+    clearHistory: async () => {
+      await AsyncStorage.removeItem(HISTORY_KEY);
+      set({ history: [] });
+    },
+
+    addDayType: async (name) => {
+      if (dayTypeNameError(name, get().dayTypes)) return null;
+      const id = generateId();
+      const dayTypes = [...get().dayTypes, { id, name: name.trim(), periods: [] }];
+      set({ dayTypes });
+      await persistDayTypes(dayTypes);
+      return id;
+    },
+
+    renameDayType: async (id, name) => {
+      if (dayTypeNameError(name, get().dayTypes, id)) return false;
+      const dayTypes = get().dayTypes.map((t) => (t.id === id ? { ...t, name: name.trim() } : t));
+      set({ dayTypes });
+      await persistDayTypes(dayTypes);
+      return true;
+    },
+
+    deleteDayType: async (id) => {
+      const dayType = get().dayTypes.find((t) => t.id === id);
+      if (!dayType) return;
+      const history = await takeSnapshot(`Before deleting ${dayType.name}`, get());
+      const dayTypes = get().dayTypes.filter((t) => t.id !== id);
+      const weekdayChoices = Object.fromEntries(
+        Object.entries(get().weekdayChoices).filter(([, typeId]) => typeId !== id),
+      ) as WeekdayChoices;
+      const overrides = get().overrides.filter((o) => o.dayTypeId !== id);
+      set({ dayTypes, weekdayChoices, overrides, history });
+      await Promise.all([
+        persistDayTypes(dayTypes),
+        persistChoices(weekdayChoices),
+        persistOverrides(overrides),
+      ]);
+    },
+
+    addDayTypePeriod: async (id, period) => {
+      const history = await takeSnapshot('Before adding period', get());
+      const dayTypes = mapDayType(id, (periods) => appendPeriod(periods, period));
+      set({ dayTypes, history });
+      await persistDayTypes(dayTypes);
+    },
+
+    updateDayTypePeriod: async (id, periodId, updates) => {
+      const dayTypes = mapDayType(id, (periods) => patchPeriod(periods, periodId, updates));
+      set({ dayTypes });
+      await persistDayTypes(dayTypes);
+    },
+
+    deleteDayTypePeriod: async (id, periodId) => {
+      const current = get().dayTypes.find((t) => t.id === id)?.periods.find((p) => p.id === periodId);
+      const label = current ? `Before deleting ${current.label}` : 'Before deleting period';
+      const history = await takeSnapshot(label, get());
+      const dayTypes = mapDayType(id, (periods) => removePeriod(periods, periodId));
+      set({ dayTypes, history });
+      await persistDayTypes(dayTypes);
+    },
+
+    setWeekdayChoice: async (dayOfWeek, dayTypeId) => {
+      const weekdayChoices = { ...get().weekdayChoices };
+      if (dayTypeId) {
+        weekdayChoices[dayOfWeek] = dayTypeId;
+      } else {
+        delete weekdayChoices[dayOfWeek];
+      }
+      set({ weekdayChoices });
+      await persistChoices(weekdayChoices);
+    },
+  };
+});

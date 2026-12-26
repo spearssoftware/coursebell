@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useScheduleStore } from '../schedule-store';
-import type { Period } from '../../types';
+import { dayTypeNameError, useScheduleStore } from '../schedule-store';
+import type { DateOverride, Period, ScheduleSnapshot } from '../../types';
 
 const mockAsyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage>;
 
@@ -288,5 +288,193 @@ describe('importSchedule', () => {
     const { history } = useScheduleStore.getState();
     expect(history).toHaveLength(1);
     expect(history[0].label).toBe('Before importing schedule');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Pro: day types, weekday choices, overrides
+// ---------------------------------------------------------------------------
+describe('Pro schedule data', () => {
+  beforeEach(() => {
+    useScheduleStore.setState({ dayTypes: [], weekdayChoices: {}, overrides: [] });
+  });
+
+  async function addEarlyRelease() {
+    const id = (await useScheduleStore.getState().addDayType('Early Release'))!;
+    await useScheduleStore.getState().addDayTypePeriod(id, { label: 'E1', ...PERIOD_BASE });
+    return id;
+  }
+
+  it('leaves a v1.1.5 @classhop/days value untouched when loading (AC 12)', async () => {
+    const legacy = JSON.stringify([{ dayOfWeek: 1, periods: [{ id: 'x', label: 'P1', sortOrder: 0, ...PERIOD_BASE }] }]);
+    await mockAsyncStorage.setItem('@classhop/days', legacy);
+    jest.clearAllMocks();
+
+    await useScheduleStore.getState().loadData();
+
+    expect(await mockAsyncStorage.getItem('@classhop/days')).toBe(legacy);
+    expect(mockAsyncStorage.setItem).not.toHaveBeenCalled();
+    expect(useScheduleStore.getState()).toMatchObject({ dayTypes: [], weekdayChoices: {}, overrides: [] });
+    expect(useScheduleStore.getState().days).toEqual(JSON.parse(legacy));
+  });
+
+  it('loads day types, choices and overrides from their own keys', async () => {
+    await mockAsyncStorage.setItem('@classhop/day-types', JSON.stringify([{ id: 'a', name: 'A Day', periods: [] }]));
+    await mockAsyncStorage.setItem('@classhop/weekday-choices', JSON.stringify({ 1: 'a' }));
+    await mockAsyncStorage.setItem('@classhop/date-overrides', JSON.stringify([{ date: '2027-01-01', kind: 'no-school', source: 'holiday' }]));
+
+    await useScheduleStore.getState().loadData();
+
+    expect(useScheduleStore.getState().dayTypes).toEqual([{ id: 'a', name: 'A Day', periods: [] }]);
+    expect(useScheduleStore.getState().weekdayChoices).toEqual({ 1: 'a' });
+    expect(useScheduleStore.getState().overrides).toHaveLength(1);
+  });
+
+  it('rejects empty and duplicate day type names, ignoring case and spaces', async () => {
+    await useScheduleStore.getState().addDayType('Early Release');
+
+    expect(await useScheduleStore.getState().addDayType('  ')).toBeNull();
+    expect(await useScheduleStore.getState().addDayType('  early release ')).toBeNull();
+    expect(useScheduleStore.getState().dayTypes).toHaveLength(1);
+    expect(dayTypeNameError(' EARLY RELEASE', useScheduleStore.getState().dayTypes)).toBe('A day type with that name already exists.');
+  });
+
+  it('renames a day type, allowing a change of case of its own name', async () => {
+    const id = (await useScheduleStore.getState().addDayType('Assembly'))!;
+    await useScheduleStore.getState().addDayType('Exam');
+
+    expect(await useScheduleStore.getState().renameDayType(id, 'exam')).toBe(false);
+    expect(await useScheduleStore.getState().renameDayType(id, ' ASSEMBLY ')).toBe(true);
+    expect(useScheduleStore.getState().dayTypes[0].name).toBe('ASSEMBLY');
+  });
+
+  it('adds, edits and deletes day type periods, snapshotting adds and deletes', async () => {
+    const id = await addEarlyRelease();
+    const periodId = useScheduleStore.getState().dayTypes[0].periods[0].id;
+    await useScheduleStore.getState().updateDayTypePeriod(id, periodId, { label: 'Renamed' });
+    await useScheduleStore.getState().addDayTypePeriod(id, { label: 'E2', ...PERIOD_BASE });
+    await useScheduleStore.getState().deleteDayTypePeriod(id, periodId);
+
+    const { dayTypes, history } = useScheduleStore.getState();
+    expect(dayTypes[0].periods.map((p) => [p.label, p.sortOrder])).toEqual([['E2', 0]]);
+    expect(history.map((h) => h.label)).toEqual(['Before deleting Renamed', 'Before adding period', 'Before adding period']);
+    expect(mockAsyncStorage.setItem).toHaveBeenCalledWith('@classhop/day-types', expect.any(String));
+  });
+
+  it('deleting a day type in use reverts its weekdays and deletes its overrides (AC 6)', async () => {
+    const id = await addEarlyRelease();
+    const other = (await useScheduleStore.getState().addDayType('Assembly'))!;
+    await useScheduleStore.getState().setWeekdayChoice(1, id);
+    await useScheduleStore.getState().setWeekdayChoice(3, id);
+    await useScheduleStore.getState().setWeekdayChoice(5, other);
+    useScheduleStore.setState({
+      overrides: [
+        { date: '2027-01-04', kind: 'day-type', dayTypeId: id, source: 'manual' },
+        { date: '2027-01-05', kind: 'day-type', dayTypeId: id, source: 'manual' },
+        { date: '2027-01-06', kind: 'day-type', dayTypeId: id, label: 'Exam', source: 'manual' },
+        { date: '2027-01-07', kind: 'day-type', dayTypeId: other, source: 'manual' },
+        { date: '2027-01-08', kind: 'no-school', source: 'holiday' },
+      ],
+    });
+
+    await useScheduleStore.getState().deleteDayType(id);
+
+    const state = useScheduleStore.getState();
+    expect(state.dayTypes.map((t) => t.id)).toEqual([other]);
+    expect(state.weekdayChoices).toEqual({ 5: other });
+    expect(state.overrides.map((o) => o.date)).toEqual(['2027-01-07', '2027-01-08']);
+    expect(state.history[0].label).toBe('Before deleting Early Release');
+    expect(JSON.parse((await mockAsyncStorage.getItem('@classhop/date-overrides'))!)).toHaveLength(2);
+  });
+
+  it('copyDay into a weekday that uses a day type sets it back to its own periods (AC 18)', async () => {
+    const id = await addEarlyRelease();
+    await useScheduleStore.getState().addPeriod(2, { label: 'Tue', ...PERIOD_BASE });
+    await useScheduleStore.getState().setWeekdayChoice(1, id);
+    await useScheduleStore.getState().setWeekdayChoice(4, id);
+
+    await useScheduleStore.getState().copyDay(2, 1);
+
+    expect(useScheduleStore.getState().weekdayChoices).toEqual({ 4: id });
+    expect(getDay(1).periods.map((p) => p.label)).toEqual(['Tue']);
+    expect(useScheduleStore.getState().dayTypes).toHaveLength(1);
+  });
+
+  it('importing a schedule sets every weekday back to its own periods and keeps Pro data (AC 18)', async () => {
+    const id = await addEarlyRelease();
+    await useScheduleStore.getState().setWeekdayChoice(1, id);
+    const override: DateOverride = { date: '2027-01-04', kind: 'no-school', source: 'manual' };
+    useScheduleStore.setState({ overrides: [override] });
+
+    await useScheduleStore.getState().importSchedule([{ dayOfWeek: 1, periods: [{ id: 'i', label: 'Imported', sortOrder: 0, ...PERIOD_BASE }] }]);
+
+    const state = useScheduleStore.getState();
+    expect(state.weekdayChoices).toEqual({});
+    expect(state.dayTypes).toHaveLength(1);
+    expect(state.overrides).toEqual([override]);
+    expect(getDay(1).periods[0].label).toBe('Imported');
+  });
+
+  it('copies between weekdays and day types in both directions', async () => {
+    const id = await addEarlyRelease();
+    await useScheduleStore.getState().addPeriod(2, { label: 'Tue', ...PERIOD_BASE });
+
+    await useScheduleStore.getState().copyInto({ kind: 'weekday', dayOfWeek: 3 }, { kind: 'day-type', id });
+    await useScheduleStore.getState().copyInto({ kind: 'day-type', id }, { kind: 'weekday', dayOfWeek: 2 });
+
+    expect(getDay(3).periods.map((p) => p.label)).toEqual(['E1']);
+    expect(useScheduleStore.getState().dayTypes[0].periods.map((p) => p.label)).toEqual(['Tue']);
+    expect(useScheduleStore.getState().dayTypes[0].periods[0].id).not.toBe(getDay(2).periods[0].id);
+    expect(useScheduleStore.getState().history[0].label).toBe('Before copying Tue to Early Release');
+  });
+
+  it('a snapshot with day types and overrides restores them (AC 15)', async () => {
+    const id = await addEarlyRelease();
+    await useScheduleStore.getState().setWeekdayChoice(2, id);
+    const override: DateOverride = { date: '2027-01-04', kind: 'day-type', dayTypeId: id, source: 'manual' };
+    useScheduleStore.setState({ overrides: [override] });
+    await useScheduleStore.getState().deleteDayType(id);
+    const snapshotId = useScheduleStore.getState().history[0].id;
+
+    await useScheduleStore.getState().restoreSnapshot(snapshotId);
+
+    const state = useScheduleStore.getState();
+    expect(state.dayTypes.map((t) => t.name)).toEqual(['Early Release']);
+    expect(state.weekdayChoices).toEqual({ 2: id });
+    expect(state.overrides).toEqual([override]);
+  });
+
+  it('a v1.1.5-shaped snapshot restores days, clears every choice and keeps Pro data (AC 15)', async () => {
+    const id = await addEarlyRelease();
+    await useScheduleStore.getState().setWeekdayChoice(1, id);
+    const override: DateOverride = { date: '2027-01-04', kind: 'no-school', source: 'manual' };
+    const legacy: ScheduleSnapshot = {
+      id: 'legacy',
+      timestamp: 0,
+      label: 'Before adding period',
+      days: [{ dayOfWeek: 1, periods: [{ id: 'old', label: 'Old', sortOrder: 0, ...PERIOD_BASE }] }],
+    };
+    useScheduleStore.setState({ overrides: [override], history: [legacy] });
+
+    await useScheduleStore.getState().restoreSnapshot('legacy');
+
+    const state = useScheduleStore.getState();
+    expect(state.days).toEqual(legacy.days);
+    expect(state.weekdayChoices).toEqual({});
+    expect(state.dayTypes.map((t) => t.name)).toEqual(['Early Release']);
+    expect(state.overrides).toEqual([override]);
+  });
+
+  it('snapshots capture day types, choices and overrides', async () => {
+    const id = await addEarlyRelease();
+    await useScheduleStore.getState().setWeekdayChoice(1, id);
+
+    await useScheduleStore.getState().addPeriod(2, { label: 'Tue', ...PERIOD_BASE });
+
+    expect(useScheduleStore.getState().history[0].pro).toEqual({
+      dayTypes: useScheduleStore.getState().dayTypes,
+      weekdayChoices: { 1: id },
+      overrides: [],
+    });
   });
 });

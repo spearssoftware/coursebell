@@ -71,6 +71,22 @@ export function dateKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/**
+ * Local midnight of a YYYY-MM-DD key. Never `new Date('YYYY-MM-DD')`, which is
+ * UTC midnight and lands on the previous day west of Greenwich.
+ */
+export function parseDateKey(key: string): Date {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+/** The same local time `n` calendar days later; steps by date, not 24 hours, so DST changes don't shift it. */
+export function addDays(date: Date, n: number): Date {
+  const result = new Date(date);
+  result.setDate(result.getDate() + n);
+  return result;
+}
+
 /** Milliseconds from now until the next local midnight */
 export function msUntilNextMidnight(now: Date = new Date()): number {
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);

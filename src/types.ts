@@ -7,7 +7,15 @@ export interface Period {
   bellAtStart: boolean;
   bellAtEnd: boolean;
   bellBeforeEnd: boolean;
+  // Pro per-period options. Absent means the Settings behaviour.
+  soundOverride?: BellSound;
+  extraWarningMinutes?: number; // 1–15
+  colour?: PeriodColour;
 }
+
+export const PERIOD_COLOURS = ['red', 'orange', 'amber', 'green', 'blue', 'indigo', 'purple', 'pink'] as const;
+
+export type PeriodColour = (typeof PERIOD_COLOURS)[number];
 
 export interface DaySchedule {
   dayOfWeek: number; // 0=Sun, 1=Mon ... 6=Sat
@@ -30,11 +38,41 @@ export const DEFAULT_BELL_SOUNDS: BellSounds = {
   end: 'school-bell',
 };
 
+/** A named list of periods, such as "Early Release" (Pro). */
+export interface DayType {
+  id: string;
+  name: string;
+  periods: Period[];
+}
+
+/** Weekdays that can use a day type: Monday to Friday. */
+export type ChoiceWeekday = 1 | 2 | 3 | 4 | 5;
+
+/** Day type id per weekday; an absent weekday rings its own periods. */
+export type WeekdayChoices = Partial<Record<ChoiceWeekday, string>>;
+
+/** One date's override (Pro). `date` is a local YYYY-MM-DD key. */
+export interface DateOverride {
+  date: string;
+  kind: 'no-school' | 'day-type';
+  dayTypeId?: string;
+  label?: string;
+  source: 'manual' | 'holiday';
+}
+
+export interface ProScheduleData {
+  dayTypes: DayType[];
+  weekdayChoices: WeekdayChoices;
+  overrides: DateOverride[];
+}
+
 export interface ScheduleSnapshot {
   id: string;
   timestamp: number;
   label: string;
   days: DaySchedule[];
+  // Absent in snapshots saved before Pro.
+  pro?: ProScheduleData;
 }
 
 export interface UserSettings {
