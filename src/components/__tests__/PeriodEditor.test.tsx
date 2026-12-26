@@ -241,6 +241,18 @@ describe('PeriodEditor — AM/PM warning and the extra warning', () => {
     expect(screen.queryByText(/middle of the night/)).toBeNull();
   });
 
+  it('names the earliest night-time bell', () => {
+    useProStore.setState({ status: 'yes', lastKnown: true });
+    renderEditor([{ ...night, bellBeforeEnd: true }]);
+    expect(screen.getByText(/A bell rings at 1:40 AM/)).toBeTruthy();
+  });
+
+  it('says both warning bells will not ring when the end is before the start', () => {
+    useProStore.setState({ status: 'yes', lastKnown: true });
+    renderEditor([{ ...night, bellBeforeEnd: true, startTime: '13:00', endTime: '01:50' }]);
+    expect(screen.getByText(/Its warning bells won't ring until this is fixed/)).toBeTruthy();
+  });
+
   it('says an extra warning will not ring when the end is before the start', () => {
     useProStore.setState({ status: 'yes', lastKnown: true });
     renderEditor([{ ...night, startTime: '13:00', endTime: '01:50' }]);

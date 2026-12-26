@@ -728,6 +728,19 @@ describe('computeUpcomingBells — pending limit with extra warnings', () => {
     expect(todays(bells)).toContain('10 minutes left in X · P20 ended');
   });
 
+  it.each([
+    ['on Sunday evening', new Date(2026, 1, 15, 20, 0, 0), null, 16],
+    ['on a muted Monday', monday, '2026-02-16', 17],
+  ])('keeps the next school day’s other bells when booking %s', (_when, at, muted, date) => {
+    const pick = (bells: ReturnType<typeof computeUpcomingBells>) =>
+      bells.filter((b) => b.triggerDate.getDate() === date && !b.body.startsWith('10 minutes')).map((b) => b.body);
+    const without = computeUpcomingBells(week(dense(17)), 2, at, muted, pro);
+    const withExtras = computeUpcomingBells(week(dense(17, 10)), 2, at, muted, pro);
+
+    expect(pick(without)).toHaveLength(51);
+    expect(pick(withExtras)).toEqual(pick(without));
+  });
+
   it('gives extra warnings the room left after today’s other bells', () => {
     const bells = computeUpcomingBells(week(dense(18, 10)), 2, monday, null, pro);
     const today = todays(bells);

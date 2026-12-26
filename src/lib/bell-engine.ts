@@ -174,15 +174,18 @@ export function computeUpcomingBells(
     const { periods } = resolveDay(day, { days, ...context });
     bells.push(...computeBellTimes(periods, warningMinutes, now, day));
   }
-  return withinPendingLimit(bells, dateKey(now));
+  return withinPendingLimit(bells);
 }
 
-// Extra warnings must never push one of today's other bells past the limit:
-// today's bells that are not extra-only keep their slots, and everything else
-// fills the rest in time order.
-function withinPendingLimit(bells: BellNotification[], today: string): BellNotification[] {
+// Extra warnings must never push one of the next school day's other bells past
+// the limit. That is today, or the next day with bells when booking happens in
+// the evening, at the weekend or on a muted day. Its bells that are not
+// extra-only keep their slots, and everything else fills the rest in time order.
+function withinPendingLimit(bells: BellNotification[]): BellNotification[] {
   if (bells.length <= MAX_PENDING) return bells;
-  const reserved = (b: BellNotification) => !b.extraOnly && dateKey(b.triggerDate) === today;
+  const first = bells.find((b) => !b.extraOnly);
+  const day = first && dateKey(first.triggerDate);
+  const reserved = (b: BellNotification) => !b.extraOnly && dateKey(b.triggerDate) === day;
   let room = MAX_PENDING - bells.filter(reserved).length;
   return bells.filter((b) => reserved(b) || room-- > 0).slice(0, MAX_PENDING);
 }

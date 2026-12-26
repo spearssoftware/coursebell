@@ -279,15 +279,17 @@ function timeWarning(period: Period, warningMinutes: number): string | null {
     return `A bell rings at ${formatTimeDisplay(issue.time)}, in the middle of the night. Double-check AM or PM.`;
   }
   const times = `Ends at ${formatTimeDisplay(period.endTime)}, at or before its start at ${formatTimeDisplay(period.startTime)}. Double-check AM or PM.`;
-  const warns = period.bellBeforeEnd || extraWarningMinutesOf(period) !== undefined;
+  const warnings = (period.bellBeforeEnd ? 1 : 0) + (extraWarningMinutesOf(period) !== undefined ? 1 : 0);
   const dropped =
-    period.bellAtEnd && warns
+    period.bellAtEnd && warnings > 0
       ? 'end and warning bells'
       : period.bellAtEnd
         ? 'end bell'
-        : warns
-          ? 'warning bell'
-          : null;
+        : warnings > 1
+          ? 'warning bells'
+          : warnings === 1
+            ? 'warning bell'
+            : null;
   if (!dropped) return times;
   return period.bellAtStart
     ? `${times} The start bell still rings, but its ${dropped} won't until this is fixed.`

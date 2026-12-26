@@ -138,8 +138,9 @@ export function periodTimeIssue(
     extraMins !== undefined && extraMins > startMins && extraMins,
     period.bellAtEnd && endMins,
   ];
-  const early = ringing.find((m): m is number => m !== false && m < EARLIEST_LIKELY_BELL);
-  if (early === undefined) return null;
+  const night = ringing.filter((m): m is number => m !== false && m < EARLIEST_LIKELY_BELL);
+  if (night.length === 0) return null;
+  const early = Math.min(...night);
   const time = `${String(Math.floor(early / 60)).padStart(2, '0')}:${String(early % 60).padStart(2, '0')}`;
   return { kind: 'nightBell', time };
 }

@@ -186,6 +186,7 @@ function SoundPickerModal({
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
           onPress={onClose}
+          accessibilityRole="button"
           accessibilityLabel="Close"
         />
         <View style={styles.modalContent}>
