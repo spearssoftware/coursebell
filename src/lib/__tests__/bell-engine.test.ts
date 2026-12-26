@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { computeBellTimes, computeUpcomingBells, scheduleBellNotifications } from '../bell-engine';
 import type { DaySchedule, Period } from '../../types';
@@ -6,6 +7,7 @@ const mockSchedule = Notifications.scheduleNotificationAsync as jest.Mock;
 const mockCancel = Notifications.cancelAllScheduledNotificationsAsync as jest.Mock;
 const mockGetPerms = Notifications.getPermissionsAsync as jest.Mock;
 const mockRequestPerms = Notifications.requestPermissionsAsync as jest.Mock;
+const mockSetChannel = Notifications.setNotificationChannelAsync as jest.Mock;
 
 afterEach(() => {
   jest.restoreAllMocks();
@@ -239,6 +241,21 @@ describe('scheduleBellNotifications', () => {
 
     jest.useRealTimers();
   });
+
+  it('asks for permission on iOS when it has not been decided yet', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date(2026, 1, 16, 7, 0, 0));
+
+    mockGetPerms.mockResolvedValue({ status: 'undetermined' });
+    mockRequestPerms.mockResolvedValue({ status: 'granted' });
+
+    await scheduleBellNotifications({ days: makeDays(periods), warningMinutes: 2 });
+
+    expect(mockRequestPerms).toHaveBeenCalledTimes(1);
+    expect(mockSchedule).toHaveBeenCalled();
+
+    jest.useRealTimers();
+  });
 });
 
 describe('scheduleBellNotifications — muted', () => {
@@ -269,8 +286,8 @@ describe('scheduleBellNotifications — custom sounds', () => {
     const sounds = mockSchedule.mock.calls.map(
       (call: [{ content: { sound: string } }]) => call[0].content.sound,
     );
-    expect(sounds).toContain('dinner-bell.wav');
-    expect(sounds).toContain('double-beep.wav');
+    expect(sounds).toContain('dinner_bell.wav');
+    expect(sounds).toContain('double_beep.wav');
     expect(sounds).toContain('chime.wav');
 
     jest.useRealTimers();
@@ -289,6 +306,64 @@ describe('scheduleBellNotifications — custom sounds', () => {
     expect(levels.every((l) => l === 'timeSensitive')).toBe(true);
 
     jest.useRealTimers();
+  });
+});
+
+describe('scheduleBellNotifications — Android channels', () => {
+  const bellSounds = { start: 'dinner-bell', warning: 'double-beep', end: 'dinner-bell' } as const;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date(2026, 1, 16, 7, 0, 0));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('creates one channel per sound in use and books each bell on its sound\'s channel', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+
+    await scheduleBellNotifications({ days: makeDays([periods[0]]), warningMinutes: 2, bellSounds });
+
+    expect(mockSetChannel.mock.calls.map((call) => [call[0], call[1].sound]).sort()).toEqual([
+      ['bell-dinner-bell', 'dinner_bell.wav'],
+      ['bell-double-beep', 'double_beep.wav'],
+    ]);
+    const channels = mockSchedule.mock.calls.map(
+      (call: [{ trigger: { channelId?: string } }]) => call[0].trigger.channelId,
+    );
+    expect(channels).toEqual(['bell-dinner-bell', 'bell-double-beep', 'bell-dinner-bell']);
+  });
+
+  it('checks the permission without asking, so a denial cannot loop', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    mockGetPerms.mockResolvedValue({ status: 'denied' });
+
+    await scheduleBellNotifications({ days: makeDays([periods[0]]), warningMinutes: 2, bellSounds });
+
+    expect(mockRequestPerms).not.toHaveBeenCalled();
+    expect(mockSchedule).not.toHaveBeenCalled();
+  });
+
+  it('still books the bells when a channel cannot be created', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockSetChannel.mockRejectedValueOnce(new Error('channel refused'));
+
+    await scheduleBellNotifications({ days: makeDays([periods[0]]), warningMinutes: 2, bellSounds });
+
+    expect(mockSchedule).toHaveBeenCalledTimes(3);
+  });
+
+  it('leaves channels alone on iOS', async () => {
+    await scheduleBellNotifications({ days: makeDays([periods[0]]), warningMinutes: 2, bellSounds });
+
+    expect(mockSetChannel).not.toHaveBeenCalled();
+    const channels = mockSchedule.mock.calls.map(
+      (call: [{ trigger: { channelId?: string } }]) => call[0].trigger.channelId,
+    );
+    expect(channels).toEqual([undefined, undefined, undefined]);
   });
 });
 
