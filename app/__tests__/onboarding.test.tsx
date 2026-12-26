@@ -1,0 +1,79 @@
+import { FlatList, Platform } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import * as Notifications from 'expo-notifications';
+
+import OnboardingScreen from '../onboarding';
+
+const mockGetPerms = Notifications.getPermissionsAsync as jest.Mock;
+const mockRequestPerms = Notifications.requestPermissionsAsync as jest.Mock;
+
+async function press(label: string) {
+  await act(async () => {
+    fireEvent.press(screen.getByText(label));
+  });
+}
+
+async function goToLastStep({ enableOnTheWay }: { enableOnTheWay: boolean }) {
+  render(<OnboardingScreen />);
+  await press('Next');
+  await press('Next');
+  if (enableOnTheWay) await press('Enable Notifications');
+  await press('Next');
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  // The list is never laid out under Jest, so it cannot scroll to a step.
+  jest.spyOn(FlatList.prototype, 'scrollToIndex').mockImplementation(() => {});
+  mockGetPerms.mockResolvedValue({ status: 'undetermined' });
+  mockRequestPerms.mockResolvedValue({ status: 'denied' });
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  mockGetPerms.mockResolvedValue({ status: 'granted' });
+  mockRequestPerms.mockResolvedValue({ status: 'granted' });
+});
+
+describe('OnboardingScreen — Get Started', () => {
+  it('asks for notifications on Android when the Enable button was skipped', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    await goToLastStep({ enableOnTheWay: false });
+
+    await press('Get Started');
+
+    expect(mockRequestPerms).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask a second time on Android after the Enable button was used', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    await goToLastStep({ enableOnTheWay: true });
+    expect(mockRequestPerms).toHaveBeenCalledTimes(1);
+
+    await press('Get Started');
+
+    expect(mockRequestPerms).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask on iOS, where the scheduler does', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    await goToLastStep({ enableOnTheWay: false });
+
+    await press('Get Started');
+
+    expect(mockRequestPerms).not.toHaveBeenCalled();
+  });
+
+  it('asks once when Get Started is tapped twice before the prompt is answered', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    let answer: (value: { status: string }) => void = () => {};
+    mockRequestPerms.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    await goToLastStep({ enableOnTheWay: false });
+
+    await press('Get Started');
+    await press('Get Started');
+    await act(async () => answer({ status: 'denied' }));
+
+    expect(mockRequestPerms).toHaveBeenCalledTimes(1);
+  });
+});

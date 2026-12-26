@@ -56,6 +56,7 @@ export default function OnboardingScreen() {
   const [currentStep, setCurrentStep] = useState(0);
   const [notificationsRequested, setNotificationsRequested] = useState(false);
   const flatListRef = useRef<FlatList>(null);
+  const finishing = useRef(false);
   const router = useRouter();
   const completeOnboarding = useSettingsStore((s) => s.completeOnboarding);
 
@@ -68,13 +69,22 @@ export default function OnboardingScreen() {
     if (currentStep < STEPS.length - 1) {
       goToStep(currentStep + 1);
     } else {
-      // On Android the scheduler never asks for the permission by itself, so
-      // ask here when the button on the notifications step was skipped.
-      if (Platform.OS === 'android' && !notificationsRequested) {
-        await requestNotificationPermissions();
+      // A second tap while the permission prompt is up would queue another one.
+      if (finishing.current) return;
+      finishing.current = true;
+      try {
+        // On Android the scheduler never asks for the permission by itself, so
+        // ask here when the button on the notifications step was skipped.
+        if (Platform.OS === 'android' && !notificationsRequested) {
+          await requestNotificationPermissions().catch((error) => {
+            console.warn('Failed to ask for notification permission', error);
+          });
+        }
+        await completeOnboarding();
+        router.replace('/(tabs)');
+      } finally {
+        finishing.current = false;
       }
-      await completeOnboarding();
-      router.replace('/(tabs)');
     }
   };
 
