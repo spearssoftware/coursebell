@@ -1,7 +1,7 @@
 interface HolidayData {
   generated: string;
   through: string;
-  countries: Record<string, { name: string; h: Array<[string, string]> }>;
+  countries: Record<string, { name: string; through?: string; h: Array<[string, string]> }>;
 }
 
 // require keeps TypeScript from inferring a type for the whole file.
@@ -12,8 +12,10 @@ export interface Holiday {
   name: string;
 }
 
-/** The last date the bundled data covers, as a YYYY-MM-DD key. */
-export const dataEnds = holidays.through;
+/** The last date the bundled data covers for a country, as a YYYY-MM-DD key. */
+export function dataEnds(country: string): string {
+  return holidays.countries[country]?.through ?? holidays.through;
+}
 
 /** Every country with bundled holidays, sorted by name. */
 export function listCountries(): Array<{ code: string; name: string }> {

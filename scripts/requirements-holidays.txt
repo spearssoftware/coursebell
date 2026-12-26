@@ -1,2 +1,5 @@
 holidays==0.111
 pycountry==26.2.16
+# Dependencies of the above, pinned so a regeneration is reproducible.
+python-dateutil==4.0.0
+tzdata==2026.6

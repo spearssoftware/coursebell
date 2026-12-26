@@ -62,8 +62,14 @@ def main() -> None:
     countries = {}
     for code in sorted({entry[1] for entry in holidays.registry.COUNTRIES.values()}):
         entries = public_holidays(code, years)
-        if entries:
-            countries[code] = {"name": country_name(code), "h": entries}
+        if not entries:
+            continue
+        countries[code] = {"name": country_name(code), "h": entries}
+        # Some countries' rules stop early (lunar dates published a few years
+        # ahead), so record where their data really ends.
+        last_year = int(entries[-1][0][:4])
+        if last_year < args.end:
+            countries[code]["through"] = f"{last_year}-12-31"
 
     data = {
         "generated": datetime.date.today().isoformat(),
