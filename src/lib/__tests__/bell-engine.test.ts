@@ -485,3 +485,181 @@ describe('scheduleBellNotifications — Pro date overrides (AC 20)', () => {
     expect(todayBodies()).toContain('Period 1 starting');
   });
 });
+
+describe('computeBellTimes — per-period sound (AC 7)', () => {
+  const now = new Date(2026, 1, 16, 7, 0, 0);
+
+  it('gives every bell of a period with its own sound that sound', () => {
+    const bells = computeBellTimes([{ ...periods[0], soundOverride: 'whistle' }], 2, now);
+
+    expect(bells.map((b) => b.bellType)).toEqual(['start', 'warning', 'end']);
+    expect(bells.every((b) => b.sound === 'whistle')).toBe(true);
+  });
+
+  it('leaves the sound unset without an override', () => {
+    const bells = computeBellTimes([periods[0]], 2, now);
+
+    expect(bells.every((b) => !('sound' in b))).toBe(true);
+  });
+
+  it('ignores a stored sound that is not a known id', () => {
+    const bad = { ...periods[0], soundOverride: 'nope' as Period['soundOverride'] };
+
+    expect(computeBellTimes([bad], 2, now).every((b) => !('sound' in b))).toBe(true);
+  });
+
+  it('rings a merged end-and-start bell with the starting period’s sound', () => {
+    const bells = computeBellTimes(
+      [
+        { ...periods[0], bellBeforeEnd: false, soundOverride: 'whistle' },
+        { ...periods[0], id: 'next', label: 'Next', startTime: '08:50', endTime: '09:40', soundOverride: 'chime' },
+      ],
+      2,
+      now,
+    );
+
+    const merged = bells.find((b) => b.body === 'Period 1 ended · Next starting');
+    expect(merged).toMatchObject({ bellType: 'start', sound: 'chime' });
+  });
+
+  it('keeps the starting period’s sound whichever period is listed first', () => {
+    const bells = computeBellTimes(
+      [
+        { ...periods[0], id: 'next', label: 'Next', startTime: '08:50', endTime: '09:40', soundOverride: 'chime' },
+        { ...periods[0], bellBeforeEnd: false, soundOverride: 'whistle' },
+      ],
+      2,
+      now,
+    );
+
+    expect(bells.find((b) => b.body === 'Period 1 ended · Next starting')).toMatchObject({ bellType: 'start', sound: 'chime' });
+  });
+
+  it('rings a merged bell with the Settings start sound when only the ending period has its own', () => {
+    const bells = computeBellTimes(
+      [
+        { ...periods[0], bellBeforeEnd: false, soundOverride: 'whistle' },
+        { ...periods[0], id: 'next', label: 'Next', startTime: '08:50', endTime: '09:40' },
+      ],
+      2,
+      now,
+    );
+
+    const merged = bells.find((b) => b.body === 'Period 1 ended · Next starting');
+    expect(merged?.bellType).toBe('start');
+    expect(merged && 'sound' in merged).toBe(false);
+  });
+});
+
+describe('computeBellTimes — extra warning (AC 8)', () => {
+  const now = new Date(2026, 1, 16, 7, 0, 0);
+  // 08:00–08:50, a 50-minute period.
+  const warnings = (p: Period, warningMinutes = 2) =>
+    computeBellTimes([p], warningMinutes, now)
+      .filter((b) => b.bellType === 'warning')
+      .map((b) => [b.triggerDate.getHours() * 60 + b.triggerDate.getMinutes(), b.body]);
+
+  it('rings at 10 and 2 minutes before the end with "warning before end" on', () => {
+    expect(warnings({ ...periods[0], extraWarningMinutes: 10 })).toEqual([
+      [8 * 60 + 40, '10 minutes left in Period 1'],
+      [8 * 60 + 48, '2 minutes left in Period 1'],
+    ]);
+  });
+
+  it('rings only the extra warning with "warning before end" off', () => {
+    expect(warnings({ ...periods[0], bellBeforeEnd: false, extraWarningMinutes: 10 })).toEqual([
+      [8 * 60 + 40, '10 minutes left in Period 1'],
+    ]);
+  });
+
+  it('rings once when the extra warning equals the global warning and the switch is on', () => {
+    expect(warnings({ ...periods[0], extraWarningMinutes: 2 })).toEqual([[8 * 60 + 48, '2 minutes left in Period 1']]);
+  });
+
+  it('rings an extra warning equal to the global warning when the switch is off', () => {
+    expect(warnings({ ...periods[0], bellBeforeEnd: false, extraWarningMinutes: 2 })).toEqual([
+      [8 * 60 + 48, '2 minutes left in Period 1'],
+    ]);
+  });
+
+  it('uses the singular for one minute', () => {
+    expect(warnings({ ...periods[0], bellBeforeEnd: false, extraWarningMinutes: 1 })).toEqual([
+      [8 * 60 + 49, '1 minute left in Period 1'],
+    ]);
+  });
+
+  it('skips an extra warning that is not shorter than the period', () => {
+    const short = { ...periods[0], endTime: '08:10', bellBeforeEnd: false };
+
+    expect(warnings({ ...short, extraWarningMinutes: 10 })).toEqual([]);
+    expect(warnings({ ...short, extraWarningMinutes: 9 })).toEqual([[8 * 60 + 1, '9 minutes left in Period 1']]);
+  });
+
+  it('skips an extra warning on a period whose end is before its start', () => {
+    expect(warnings({ ...periods[0], endTime: '07:00', bellBeforeEnd: false, extraWarningMinutes: 5 })).toEqual([]);
+  });
+
+  it('skips an extra warning that has already passed', () => {
+    const late = new Date(2026, 1, 16, 8, 41, 0);
+    const bells = computeBellTimes([{ ...periods[0], extraWarningMinutes: 10 }], 2, late);
+
+    expect(bells.map((b) => b.body)).toEqual(['2 minutes left in Period 1', 'Period 1 ended']);
+  });
+
+  it.each([0, 16, 2.5, -3, Number.NaN])('ignores a stored extra warning of %p', (n) => {
+    expect(warnings({ ...periods[0], bellBeforeEnd: false, extraWarningMinutes: n })).toEqual([]);
+  });
+
+  it('gives the extra warning the period’s own sound', () => {
+    const bells = computeBellTimes(
+      [{ ...periods[0], bellBeforeEnd: false, extraWarningMinutes: 10, soundOverride: 'whistle' }],
+      2,
+      now,
+    );
+
+    expect(bells.find((b) => b.bellType === 'warning')?.sound).toBe('whistle');
+  });
+});
+
+describe('scheduleBellNotifications — per-period options', () => {
+  beforeEach(() => {
+    mockSchedule.mockReset().mockResolvedValue('id');
+    mockCancel.mockReset().mockResolvedValue(undefined);
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date(2026, 1, 16, 7, 0, 0));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const todayBookings = () =>
+    mockSchedule.mock.calls
+      .map((call: [{ content: { body: string; sound: string }; trigger: { date: Date } }]) => call[0])
+      .filter((c) => c.trigger.date.getDate() === 16)
+      .map((c) => [c.content.body, c.content.sound]);
+
+  const optioned = { ...periods[0], soundOverride: 'whistle' as const, extraWarningMinutes: 10 };
+  const bellSounds = { start: 'dinner-bell', warning: 'double-beep', end: 'chime' } as const;
+
+  it('books a Pro user’s period with its own sound and extra warning', async () => {
+    await scheduleBellNotifications({ days: makeDays([optioned]), warningMinutes: 2, bellSounds, isPro: true });
+
+    expect(todayBookings()).toEqual([
+      ['Period 1 starting', 'whistle.wav'],
+      ['10 minutes left in Period 1', 'whistle.wav'],
+      ['2 minutes left in Period 1', 'whistle.wav'],
+      ['Period 1 ended', 'whistle.wav'],
+    ]);
+  });
+
+  it('books the Settings sounds and no extra warning without Pro', async () => {
+    await scheduleBellNotifications({ days: makeDays([optioned]), warningMinutes: 2, bellSounds, isPro: false });
+
+    expect(todayBookings()).toEqual([
+      ['Period 1 starting', 'dinner-bell.wav'],
+      ['2 minutes left in Period 1', 'double-beep.wav'],
+      ['Period 1 ended', 'chime.wav'],
+    ]);
+  });
+});

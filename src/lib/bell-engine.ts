@@ -1,7 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { dateKey, endsAfterStart, isValidTime, parseTime, toMinutes } from './time-utils';
 import { resolveDay } from './day-resolver';
-import { DEFAULT_BELL_SOUNDS } from '../types';
+import { BELL_SOUND_IDS, DEFAULT_BELL_SOUNDS } from '../types';
 import type { BellSound, BellSounds, DateOverride, DaySchedule, DayType, Period, WeekdayChoices } from '../types';
 
 const bellSoundFile = (sound: BellSound): string => `${sound}.wav`;
@@ -29,7 +29,24 @@ interface BellNotification {
   body: string;
   triggerDate: Date;
   bellType: BellType;
+  /** The period's own sound (Pro); absent means the Settings sound for bellType. */
+  sound?: BellSound;
 }
+
+const MAX_EXTRA_WARNING = 15;
+
+function periodSound(period: Period): BellSound | undefined {
+  const sound = period.soundOverride;
+  return sound !== undefined && (BELL_SOUND_IDS as readonly string[]).includes(sound) ? sound : undefined;
+}
+
+function extraWarningOf(period: Period): number | undefined {
+  const n = period.extraWarningMinutes;
+  return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= MAX_EXTRA_WARNING ? n : undefined;
+}
+
+const warningBody = (minutes: number, label: string) =>
+  `${minutes} minute${minutes === 1 ? '' : 's'} left in ${label}`;
 
 export function computeBellTimes(
   periods: Period[],
@@ -48,37 +65,36 @@ export function computeBellTimes(
       continue;
     }
 
+    const sound = periodSound(period);
+    const push = (bell: Omit<BellNotification, 'label' | 'sound'>) =>
+      notifications.push({ label: period.label, ...bell, ...(sound ? { sound } : {}) });
+
     if (period.bellAtStart) {
       const { hours, minutes } = parseTime(period.startTime);
       const d = new Date(day);
       d.setHours(hours, minutes, 0, 0);
       if (d.getTime() > nowMs) {
-        notifications.push({
-          label: period.label,
-          body: `${period.label} starting`,
-          triggerDate: d,
-          bellType: 'start',
-        });
+        push({ body: `${period.label} starting`, triggerDate: d, bellType: 'start' });
       }
     }
 
-    if (period.bellBeforeEnd) {
+    const pushWarning = (minutesLeft: number) => {
       const startMins = toMinutes(period.startTime);
-      const endMins = toMinutes(period.endTime);
-      const warnMins = endMins - warningMinutes;
-      if (warnMins > startMins) {
-        const d = new Date(day);
-        d.setHours(Math.floor(warnMins / 60), warnMins % 60, 0, 0);
-        if (d.getTime() > nowMs) {
-          notifications.push({
-            label: period.label,
-            body: `${warningMinutes} minute${warningMinutes === 1 ? '' : 's'} left in ${period.label}`,
-            triggerDate: d,
-            bellType: 'warning',
-          });
-        }
+      const warnMins = toMinutes(period.endTime) - minutesLeft;
+      if (warnMins <= startMins) return;
+      const d = new Date(day);
+      d.setHours(Math.floor(warnMins / 60), warnMins % 60, 0, 0);
+      if (d.getTime() > nowMs) {
+        push({ body: warningBody(minutesLeft, period.label), triggerDate: d, bellType: 'warning' });
       }
-    }
+    };
+
+    if (period.bellBeforeEnd) pushWarning(warningMinutes);
+
+    // The extra warning rings whether or not "warning before end" is on, but
+    // not twice on the same minute as the regular warning.
+    const extra = extraWarningOf(period);
+    if (extra !== undefined && !(period.bellBeforeEnd && extra === warningMinutes)) pushWarning(extra);
 
     // An end at or before the start is an AM/PM slip (see endsAfterStart):
     // keep the start bell rather than book the end one at night. The warning
@@ -88,12 +104,7 @@ export function computeBellTimes(
       const d = new Date(day);
       d.setHours(hours, minutes, 0, 0);
       if (d.getTime() > nowMs) {
-        notifications.push({
-          label: period.label,
-          body: `${period.label} ended`,
-          triggerDate: d,
-          bellType: 'end',
-        });
+        push({ body: `${period.label} ended`, triggerDate: d, bellType: 'end' });
       }
     }
   }
@@ -116,11 +127,15 @@ function mergeSimultaneousBells(sorted: BellNotification[]): BellNotification[] 
       const [first, second] = BELL_PRIORITY[bell.bellType] > BELL_PRIORITY[prev.bellType]
         ? [bell, prev]
         : [prev, bell];
+      // The kept bell type decides the sound, so a merged end-and-start bell
+      // rings with the starting period's own sound, if it has one.
+      const kept = BELL_PRIORITY[bell.bellType] < BELL_PRIORITY[prev.bellType] ? bell : prev;
       merged[merged.length - 1] = {
         label: second.label,
         body: `${first.body} · ${second.body}`,
         triggerDate: prev.triggerDate,
-        bellType: BELL_PRIORITY[bell.bellType] < BELL_PRIORITY[prev.bellType] ? bell.bellType : prev.bellType,
+        bellType: kept.bellType,
+        ...(kept.sound ? { sound: kept.sound } : {}),
       };
     } else {
       merged.push(bell);
@@ -227,7 +242,8 @@ async function rescheduleBells({
         content: {
           title: '\uD83D\uDD14 School Bell',
           body: bell.body,
-          sound: bellSoundFile(bellSounds[bell.bellType]),
+          // A period's own sound (Pro) wins over the Settings sound.
+          sound: bellSoundFile(bell.sound ?? bellSounds[bell.bellType]),
           // A bell is useless if a Focus swallows it until after the period ends.
           interruptionLevel: 'timeSensitive',
         },
