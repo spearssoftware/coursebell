@@ -102,6 +102,17 @@ describe('updatePeriod', () => {
     expect(getDay(1).periods[0].sortOrder).toBe(0);
   });
 
+  it('stores a period’s Pro options and drops a cleared one from storage', async () => {
+    const period = getDay(1).periods[0];
+    await useScheduleStore.getState().updatePeriod(1, period.id, { soundOverride: 'whistle', extraWarningMinutes: 10, colour: 'blue' });
+    await useScheduleStore.getState().updatePeriod(1, period.id, { soundOverride: undefined });
+
+    const stored = JSON.parse(await AsyncStorage.getItem('@classhop/days') as string) as { periods: Period[] }[];
+    const saved = stored.flatMap((d) => d.periods).find((p) => p.id === period.id)!;
+    expect(saved).toMatchObject({ extraWarningMinutes: 10, colour: 'blue' });
+    expect('soundOverride' in saved).toBe(false);
+  });
+
   it('does NOT create a history snapshot', async () => {
     const period = getDay(1).periods[0];
     await useScheduleStore.getState().updatePeriod(1, period.id, { label: 'Renamed' });

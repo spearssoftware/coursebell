@@ -13,6 +13,7 @@ import {
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 import { EmptyState } from './EmptyState';
+import { PeriodOptions } from './PeriodOptions';
 import { endsAfterStart, formatTimeDisplay, parseTime, periodTimeIssue, toMinutes } from '../lib/time-utils';
 import { colors, spacing, borderRadius, fontSize } from '../theme';
 import type { NewPeriod } from '../store/schedule-store';
@@ -199,6 +200,8 @@ export function PeriodEditor({
                 onChange={(val) => onUpdate(period.id, { bellAtEnd: val })}
               />
             </View>
+
+            <PeriodOptions period={period} onUpdate={(updates) => onUpdate(period.id, updates)} />
           </View>
         ))}
 
