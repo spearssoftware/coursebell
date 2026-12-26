@@ -6,11 +6,13 @@ import {
   TouchableOpacity,
   Dimensions,
   FlatList,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { useSettingsStore } from '../src/store/settings-store';
+import { requestNotificationPermissions } from '../src/lib/bell-engine';
 import { colors, spacing, borderRadius, fontSize } from '../src/theme';
 
 const { width } = Dimensions.get('window');
@@ -66,6 +68,11 @@ export default function OnboardingScreen() {
     if (currentStep < STEPS.length - 1) {
       goToStep(currentStep + 1);
     } else {
+      // On Android the scheduler never asks for the permission by itself, so
+      // ask here when the button on the notifications step was skipped.
+      if (Platform.OS === 'android' && !notificationsRequested) {
+        await requestNotificationPermissions();
+      }
       await completeOnboarding();
       router.replace('/(tabs)');
     }

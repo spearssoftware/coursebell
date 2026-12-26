@@ -241,6 +241,21 @@ describe('scheduleBellNotifications', () => {
 
     jest.useRealTimers();
   });
+
+  it('asks for permission on iOS when it has not been decided yet', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date(2026, 1, 16, 7, 0, 0));
+
+    mockGetPerms.mockResolvedValue({ status: 'undetermined' });
+    mockRequestPerms.mockResolvedValue({ status: 'granted' });
+
+    await scheduleBellNotifications({ days: makeDays(periods), warningMinutes: 2 });
+
+    expect(mockRequestPerms).toHaveBeenCalledTimes(1);
+    expect(mockSchedule).toHaveBeenCalled();
+
+    jest.useRealTimers();
+  });
 });
 
 describe('scheduleBellNotifications — muted', () => {
