@@ -34,6 +34,13 @@ const proState = (): ShareState => ({
 const strip = (periods: Period[]) => periods.map(({ id: _id, ...p }) => p);
 
 describe('encodeShare', () => {
+  it('round-trips a period’s Pro sound override', () => {
+    const days = week({ 1: [period('Period 1', '08:00', '08:50', { soundOverride: 'church_bell' })] });
+    const state = { days, dayTypes: [], weekdayChoices: {}, overrides: [], warningMinutes: 2 };
+    const decoded = decodeShare(encodeShare(state, { isPro: true, includeOverrides: false })!)!;
+    expect(decoded.days.find((d) => d.dayOfWeek === 1)?.periods[0].soundOverride).toBe('church_bell');
+  });
+
   it('sends a free user the exact v1.1.1 string, Pro data or not (AC 16)', () => {
     const state = proState();
     expect(encodeShare(state, { isPro: false, includeOverrides: true })).toBe(encodeSchedule(state.days, 3));

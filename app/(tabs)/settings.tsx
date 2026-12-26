@@ -11,19 +11,24 @@ import { HOLIDAYS_NOTICE } from '../../src/lib/acknowledgements';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
 import { SOUND_ASSETS } from '../../src/lib/sound-catalog';
 import { isProNow, LockBadge } from '../../src/components/ProLock';
-import { BELL_SOUND_CATEGORIES, BELL_SOUND_LABELS, isProSound } from '../../src/types';
+import { BELL_SOUND_CATEGORIES, BELL_SOUND_LABELS, DEFAULT_BELL_SOUNDS, isProSound } from '../../src/types';
 import type { BellSound, BellSounds } from '../../src/types';
 
 function SoundPicker({
   selected,
+  fallback,
   isPro,
   onSelect,
 }: {
   selected: BellSound;
+  /** What rings in place of a Pro choice without Pro. */
+  fallback: BellSound;
   isPro: boolean;
   onSelect: (id: BellSound) => void;
 }) {
+  const ringsFallback = !isPro && isProSound(selected);
   return (
+    <>
     <View style={styles.card}>
       {BELL_SOUND_CATEGORIES.map((category, groupIndex) => (
         <View key={category.title}>
@@ -55,6 +60,12 @@ function SoundPicker({
         </View>
       ))}
     </View>
+    {ringsFallback && (
+      <Text style={styles.hint}>
+        {BELL_SOUND_LABELS[selected]} rings {BELL_SOUND_LABELS[fallback]} until Pro is unlocked again.
+      </Text>
+    )}
+    </>
   );
 }
 
@@ -74,9 +85,14 @@ export default function SettingsScreen() {
   const isPro = useProStore(selectIsPro);
   const player = useAudioPlayer(null);
 
+  // Best effort: a preview that can't play must not stop the choice.
   const previewSound = useCallback((id: BellSound) => {
-    player.replace(SOUND_ASSETS[id]);
-    player.play();
+    try {
+      player.replace(SOUND_ASSETS[id]);
+      player.play();
+    } catch (e) {
+      console.warn('Failed to preview a sound', e);
+    }
   }, [player]);
 
   // A locked sound still plays, then opens the Pro screen instead of being chosen.
@@ -212,27 +228,30 @@ export default function SettingsScreen() {
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Period Start Sound</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">Period Start Sound</Text>
         <SoundPicker
           selected={bellSounds.start}
+          fallback={DEFAULT_BELL_SOUNDS.start}
           isPro={isPro}
           onSelect={(id) => handleSelectSound('start', id)}
         />
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Warning Sound</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">Warning Sound</Text>
         <SoundPicker
           selected={bellSounds.warning}
+          fallback={DEFAULT_BELL_SOUNDS.warning}
           isPro={isPro}
           onSelect={(id) => handleSelectSound('warning', id)}
         />
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Period End Sound</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">Period End Sound</Text>
         <SoundPicker
           selected={bellSounds.end}
+          fallback={DEFAULT_BELL_SOUNDS.end}
           isPro={isPro}
           onSelect={(id) => handleSelectSound('end', id)}
         />
@@ -375,7 +394,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
   },
   lockedSound: {
-    color: colors.textTertiary,
+    color: colors.textSecondary,
   },
   soundLabel: {
     fontSize: fontSize.md,

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react-native';
+import { render, screen, fireEvent, within } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 import { useAudioPlayer } from 'expo-audio';
 import { useRouter } from 'expo-router';
@@ -140,14 +140,38 @@ describe('SettingsScreen', () => {
     expect(useSettingsStore.getState().bellSounds.start).toBe('church_bell');
   });
 
-  it('keeps a refunded user’s Pro choice selected but locked', () => {
+  it('keeps a refunded user’s Pro choice selected and locked, and says what rings', () => {
     useProStore.setState({ status: 'no', lastKnown: false });
     useSettingsStore.setState({ bellSounds: { ...defaultBellSounds, start: 'church_bell' } });
 
     render(<SettingsScreen />);
 
-    expect(useSettingsStore.getState().bellSounds.start).toBe('church_bell');
-    expect(screen.getAllByText('checkmark-circle')).toHaveLength(3);
+    const churchBells = screen.getAllByRole('button', { name: /Church Bell/ });
+    const startRow = churchBells[0];
+    expect(startRow.props.accessibilityState).toEqual({ selected: true });
+    expect(within(startRow).getByText('lock-closed')).toBeTruthy();
+    expect(within(startRow).getByText('checkmark-circle')).toBeTruthy();
+    expect(churchBells.slice(1).every((row) => !row.props.accessibilityState.selected)).toBe(true);
+    expect(screen.getByText('Church Bell rings School Bell until Pro is unlocked again.')).toBeTruthy();
+  });
+
+  it('still chooses a sound when its preview cannot play', () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    render(<SettingsScreen />);
+    const player = jest.mocked(useAudioPlayer).mock.results[0].value;
+    player.play.mockImplementationOnce(() => {
+      throw new Error('audio session unavailable');
+    });
+
+    fireEvent.press(screen.getAllByText('Chime')[0]);
+
+    expect(useSettingsStore.getState().bellSounds.start).toBe('chime');
+  });
+
+  it('makes each picker’s title a heading', () => {
+    render(<SettingsScreen />);
+    const headings = screen.getAllByRole('header').map((h) => h.props.children);
+    expect(headings).toEqual(expect.arrayContaining(['Period Start Sound', 'Warning Sound', 'Period End Sound']));
   });
 
   it('shows the holiday data licence under Acknowledgements', () => {
