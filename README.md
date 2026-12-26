@@ -47,7 +47,7 @@ npm run test:watch
 
 ## Releasing
 
-Bump the version, create a tag, and push to trigger a TestFlight build:
+Bump the version, create a tag, and push to trigger a TestFlight build, and a Google Play one once it is enabled:
 
 ```bash
 npm run release -- patch   # 0.6.0 → 0.6.1
@@ -61,5 +61,6 @@ git push && git push origin app-v<version>
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| **CI** (`ci.yml`) | Push to `main`, PRs | Type check + Jest tests |
+| **CI** (`ci.yml`) | Push to `main`, PRs | Type check, Jest tests, signed Android release build |
 | **Release** (`release.yml`) | `app-v*` tag push, manual | Build iOS app and upload to TestFlight |
+| **Release Android** (`release-android.yml`) | `app-v*` tag push (once enabled), manual | Build Android app and upload to Google Play internal testing |

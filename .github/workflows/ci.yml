@@ -21,3 +21,31 @@ jobs:
         run: npx tsc --noEmit
       - name: Test
         run: npm test
+
+  # The same release build as release-android.yml, signed with a throwaway key.
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install dependencies
+        run: npm ci
+      - name: Expo prebuild
+        run: npx expo prebuild --platform android --clean
+      - name: Build signed bundle
+        env:
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/throwaway.jks
+          ANDROID_KEYSTORE_PASSWORD: throwaway
+          ANDROID_KEY_ALIAS: upload
+        run: |
+          keytool -genkeypair -keystore "$ANDROID_KEYSTORE_FILE" -alias "$ANDROID_KEY_ALIAS" \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD -keyalg RSA -keysize 2048 -dname "CN=CourseBell CI"
+          bash scripts/build-android-bundle.sh
