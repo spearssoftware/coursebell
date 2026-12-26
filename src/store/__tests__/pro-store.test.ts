@@ -62,4 +62,12 @@ describe('useProStore', () => {
 
     expect(useProStore.getState().pending).toBe(false);
   });
+
+  it('does not wait for approval once Pro is unlocked', async () => {
+    await useProStore.getState().setStatus('yes');
+
+    useProStore.getState().setPending(true);
+
+    expect(useProStore.getState().pending).toBe(false);
+  });
 });

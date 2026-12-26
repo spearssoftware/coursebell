@@ -236,6 +236,21 @@ describe('buyPro', () => {
     expect(isPro()).toBe(true);
   });
 
+  it('does not bring back the wait when the request is approved while a retry is cancelled', async () => {
+    const { iap, purchases, useProStore } = load();
+    useProStore.getState().setPending(true);
+    iap.requestPurchase.mockImplementationOnce(async () => {
+      iap.__emitPurchaseUpdate(purchase());
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      throw { code: 'user-cancelled' };
+    });
+
+    expect(await purchases.buyPro()).toBe('cancelled');
+    expect(useProStore.getState()).toMatchObject({ status: 'yes', pending: false });
+    await useProStore.getState().setStatus('no');
+    expect(useProStore.getState().pending).toBe(false);
+  });
+
   it('reports a cancelled sheet without unlocking', async () => {
     const { iap, purchases, isPro } = load();
     iap.requestPurchase.mockRejectedValueOnce({ code: 'user-cancelled' });

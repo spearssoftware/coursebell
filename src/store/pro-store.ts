@@ -43,7 +43,8 @@ export const useProStore = create<ProState>((set) => ({
     );
   },
 
-  setPending: (pending) => set({ pending }),
+  // Once Pro is unlocked there is nothing left to wait for.
+  setPending: (pending) => set((state) => ({ pending: pending && state.status !== 'yes' })),
 }));
 
 /** The one question the app asks: is Pro unlocked? Unknown falls back to the last known answer. */
