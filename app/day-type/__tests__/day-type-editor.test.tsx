@@ -156,6 +156,36 @@ describe('DayTypeEditorScreen', () => {
     expect(dayType('dt-early')).toBeDefined();
   });
 
+  it('ignores a period delete or copy confirmed after Pro was lost', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    useScheduleStore.setState({ dayTypes: [{ ...early, periods: [{ ...period, id: 'e-1' }] }, assembly] });
+    open();
+    fireEvent.press(screen.getByText('close-circle'));
+    pressHeader('Copy from');
+    fireEvent.press(screen.getByText('Assembly'));
+    useProStore.setState({ status: 'no', lastKnown: false });
+
+    await act(async () => {
+      for (const call of alert.mock.calls) {
+        await call[2]!.find((b) => b.text === 'Delete' || b.text === 'Copy')!.onPress!();
+      }
+    });
+
+    expect(alert).toHaveBeenCalledTimes(2);
+    expect(dayType('dt-early')!.periods.map((p) => p.id)).toEqual(['e-1']);
+  });
+
+  it('offers a way to the Pro screen when locked', () => {
+    const push = jest.fn();
+    jest.mocked(useRouter).mockReturnValue({ back, push } as unknown as ReturnType<typeof useRouter>);
+    useProStore.setState({ status: 'no', lastKnown: false });
+    open();
+
+    fireEvent.press(screen.getByText('Unlock Pro'));
+
+    expect(push).toHaveBeenCalledWith('/pro');
+  });
+
   it('says when the day type no longer exists', () => {
     open('gone');
     expect(screen.getByText('Day type not found')).toBeTruthy();

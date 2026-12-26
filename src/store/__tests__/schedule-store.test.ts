@@ -340,23 +340,28 @@ describe('Pro schedule data', () => {
     const realGet = mockAsyncStorage.getItem.getMockImplementation()!;
     mockAsyncStorage.getItem.mockImplementation((key: string) =>
       key === '@classhop/date-overrides' ? Promise.reject(new Error('disk')) : realGet(key));
-    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
 
-    await useScheduleStore.getState().loadData();
+    try {
+      await useScheduleStore.getState().loadData();
 
-    expect(useScheduleStore.getState()).toMatchObject({ days: week, dayTypes: [], overrides: [], isLoaded: true });
-    mockAsyncStorage.getItem.mockImplementation(realGet);
+      expect(useScheduleStore.getState()).toMatchObject({ days: week, dayTypes: [], overrides: [], isLoaded: true });
+    } finally {
+      mockAsyncStorage.getItem.mockImplementation(realGet);
+      warn.mockRestore();
+    }
   });
 
   it('ignores a Pro key that holds valid JSON of the wrong shape', async () => {
     await mockAsyncStorage.setItem('@classhop/day-types', 'null');
     await mockAsyncStorage.setItem('@classhop/weekday-choices', '[1]');
     await mockAsyncStorage.setItem('@classhop/date-overrides', '{}');
-    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
 
     await useScheduleStore.getState().loadData();
 
     expect(useScheduleStore.getState()).toMatchObject({ dayTypes: [], weekdayChoices: {}, overrides: [] });
+    warn.mockRestore();
   });
 
   it('rejects empty and duplicate day type names, ignoring case and spaces', async () => {
@@ -436,10 +441,12 @@ describe('Pro schedule data', () => {
   });
 
   it('does nothing, and takes no snapshot, when the copy source is missing', async () => {
+    jest.clearAllMocks();
+
     await useScheduleStore.getState().copyInto({ kind: 'weekday', dayOfWeek: 1 }, { kind: 'day-type', id: 'gone' });
 
     expect(useScheduleStore.getState().history).toEqual([]);
-    expect(await mockAsyncStorage.getItem('@classhop/history')).toBeNull();
+    expect(mockAsyncStorage.setItem).not.toHaveBeenCalledWith('@classhop/schedule-history', expect.any(String));
   });
 
   it('writes the weekday and its choice in one storage call', async () => {

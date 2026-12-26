@@ -1,15 +1,14 @@
 import { useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, Alert } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { useSettingsStore } from '../../src/store/settings-store';
 import { PeriodEditor, type CopySource } from '../../src/components/PeriodEditor';
-import { useProGate } from '../../src/components/ProLock';
-import { selectIsPro, useProStore } from '../../src/store/pro-store';
+import { isProNow, useProGate } from '../../src/components/ProLock';
 import { DayTypeNameModal } from '../../src/components/DayTypeNameModal';
 import { EmptyState } from '../../src/components/EmptyState';
-import { colors, spacing } from '../../src/theme';
+import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
 
 const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 
@@ -43,8 +42,11 @@ export default function DayTypeEditorScreen() {
         <EmptyState
           icon="lock-closed-outline"
           title="Requires CourseBell Pro"
-          subtitle="Unlock Pro in Settings to edit day types."
+          subtitle="Unlock Pro to edit day types."
         />
+        <TouchableOpacity style={styles.unlockButton} onPress={() => router.push('/pro')}>
+          <Text style={styles.unlockText}>Unlock Pro</Text>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -70,6 +72,7 @@ export default function DayTypeEditorScreen() {
   ];
 
   const handleCopyFrom = (key: string) => {
+    if (!isProNow()) return;
     const sep = key.indexOf(':');
     const kind = key.slice(0, sep);
     const ref = key.slice(sep + 1);
@@ -91,7 +94,7 @@ export default function DayTypeEditorScreen() {
         text: 'Delete',
         style: 'destructive',
         onPress: async () => {
-          if (!selectIsPro(useProStore.getState())) return;
+          if (!isProNow()) return;
           await deleteDayType(dayType.id);
           router.back();
         },
@@ -132,7 +135,7 @@ export default function DayTypeEditorScreen() {
         timeBetweenPeriods={timeBetweenPeriods}
         onAdd={(period) => addDayTypePeriod(dayType.id, period)}
         onUpdate={(periodId, updates) => updateDayTypePeriod(dayType.id, periodId, updates)}
-        onDelete={(periodId) => deleteDayTypePeriod(dayType.id, periodId)}
+        onDelete={(periodId) => isProNow() && deleteDayTypePeriod(dayType.id, periodId)}
         copySources={copySources}
         onCopyFrom={handleCopyFrom}
         copyModalVisible={showCopyModal}
@@ -166,5 +169,17 @@ const styles = StyleSheet.create({
   },
   headerButton: {
     padding: 4,
+  },
+  unlockButton: {
+    alignSelf: 'center',
+    backgroundColor: colors.primary,
+    borderRadius: borderRadius.md,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+  },
+  unlockText: {
+    color: colors.white,
+    fontSize: fontSize.md,
+    fontWeight: '600',
   },
 });
