@@ -4,6 +4,7 @@ import { useAudioPlayer } from 'expo-audio';
 import { useRouter } from 'expo-router';
 import { useSettingsStore } from '../../../src/store/settings-store';
 import { useProStore } from '../../../src/store/pro-store';
+import { BELL_SOUND_IDS, BELL_SOUND_LABELS, isProSound } from '../../../src/types';
 
 jest.mock('../../../src/lib/bell-engine', () => ({
   scheduleBellNotifications: jest.fn(),
@@ -114,6 +115,25 @@ describe('SettingsScreen', () => {
     render(<SettingsScreen />);
 
     expect(screen.getAllByText('lock-closed')).toHaveLength(18 * 3);
+  });
+
+  it('lists only the twelve free sounds, unlocked, for a free user on Android', () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    useProStore.setState({ status: 'no', lastKnown: false });
+
+    render(<SettingsScreen />);
+
+    expect(screen.queryAllByText('lock-closed')).toHaveLength(0);
+    expect(screen.queryByText('Church Bell')).toBeNull();
+    expect(screen.queryByText('Boing')).toBeNull();
+    const free = BELL_SOUND_IDS.filter((id) => !isProSound(id));
+    expect(free).toHaveLength(12);
+    for (const id of free) {
+      expect(screen.getAllByText(BELL_SOUND_LABELS[id])).toHaveLength(3);
+    }
+    for (const heading of ['Bells', 'Chimes', 'Alarms', 'Fun']) {
+      expect(screen.getAllByText(heading)).toHaveLength(3);
+    }
   });
 
   it('plays a locked sound, then opens the Pro screen without choosing it', () => {

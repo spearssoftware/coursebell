@@ -27,10 +27,16 @@ function SoundPicker({
   onSelect: (id: BellSound) => void;
 }) {
   const ringsFallback = !isPro && isProSound(selected);
+  // Android, where Pro is not offered, lists only the free sounds.
+  const categories = isPro || isProOffered()
+    ? BELL_SOUND_CATEGORIES
+    : BELL_SOUND_CATEGORIES
+      .map((category) => ({ ...category, sounds: category.sounds.filter((id) => !isProSound(id)) }))
+      .filter((category) => category.sounds.length > 0);
   return (
     <>
       <View style={styles.card}>
-        {BELL_SOUND_CATEGORIES.map((category, groupIndex) => (
+        {categories.map((category, groupIndex) => (
           <View key={category.title}>
             <Text style={[styles.soundGroup, groupIndex > 0 && styles.rowBorderTop]} accessibilityRole="header">
               {category.title}
