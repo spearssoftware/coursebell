@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { EmptyState } from '../../src/components/EmptyState';
-import { LockBadge, useProGate } from '../../src/components/ProLock';
+import { isProNow, LockBadge, useProGate } from '../../src/components/ProLock';
 import { DayTypeNameModal } from '../../src/components/DayTypeNameModal';
 import { formatTimeDisplay } from '../../src/lib/time-utils';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
@@ -153,10 +153,11 @@ export default function ScheduleScreen() {
       </View>
 
       <DayTypeNameModal
-        visible={showAddDayType}
+        visible={showAddDayType && isPro}
         title="New Day Type"
         dayTypes={dayTypes}
         onSave={async (name) => {
+          if (!isProNow()) return;
           const id = await addDayType(name);
           setShowAddDayType(false);
           if (id) router.push(`/day-type/${id}`);

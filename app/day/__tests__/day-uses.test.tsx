@@ -83,14 +83,29 @@ describe('weekday "Uses" control', () => {
 });
 
 describe('weekday choices after Pro is lost', () => {
-  it('ignores a choice made in a "Uses" list that was open when Pro went away', () => {
+  it('closes a "Uses" list that was open when Pro went away', () => {
     openDay(1);
     fireEvent.press(screen.getByText('Uses'));
-    useProStore.setState({ status: 'no', lastKnown: false });
+    expect(screen.getAllByText('Early Release')).toHaveLength(1);
 
-    fireEvent.press(screen.getAllByText('Early Release').at(-1)!);
+    act(() => useProStore.setState({ status: 'no', lastKnown: false }));
 
+    expect(screen.queryByText('Early Release')).toBeNull();
     expect(useScheduleStore.getState().weekdayChoices).toEqual({});
+  });
+
+  it('ignores a day type copy confirmed after Pro went away', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    openDay(2);
+    openCopyModal();
+    fireEvent.press(screen.getAllByText('Early Release').at(-1)!);
+    act(() => useProStore.setState({ status: 'no', lastKnown: false }));
+
+    await act(async () => {
+      await alert.mock.calls[0][2]!.find((b) => b.text === 'Copy')!.onPress!();
+    });
+
+    expect(useScheduleStore.getState().days.find((d) => d.dayOfWeek === 2)!.periods).toEqual([]);
   });
 });
 

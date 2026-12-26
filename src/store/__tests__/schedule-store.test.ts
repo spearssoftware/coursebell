@@ -358,10 +358,17 @@ describe('Pro schedule data', () => {
     await mockAsyncStorage.setItem('@classhop/date-overrides', '{}');
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
 
-    await useScheduleStore.getState().loadData();
+    try {
+      await useScheduleStore.getState().loadData();
+      expect(useScheduleStore.getState()).toMatchObject({ dayTypes: [], weekdayChoices: {}, overrides: [] });
 
-    expect(useScheduleStore.getState()).toMatchObject({ dayTypes: [], weekdayChoices: {}, overrides: [] });
-    warn.mockRestore();
+      await mockAsyncStorage.setItem('@classhop/day-types', '[null]');
+      await mockAsyncStorage.setItem('@classhop/date-overrides', '[{"date":"2027-01-01"}]');
+      await useScheduleStore.getState().loadData();
+      expect(useScheduleStore.getState()).toMatchObject({ dayTypes: [], overrides: [] });
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('rejects empty and duplicate day type names, ignoring case and spaces', async () => {

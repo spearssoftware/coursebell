@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useRouter } from 'expo-router';
 import { useScheduleStore } from '../../../src/store/schedule-store';
 import { useProStore } from '../../../src/store/pro-store';
@@ -129,8 +129,11 @@ describe('ScheduleScreen', () => {
 
     it('previews the day type a weekday uses, not its own periods', () => {
       useProStore.setState({ status: 'yes', lastKnown: true });
-      useScheduleStore.setState({ days: daysWithPeriods, dayTypes: [earlyRelease], weekdayChoices: { 1: 'dt-early', 3: 'dt-empty' } });
-      useScheduleStore.setState({ dayTypes: [earlyRelease, { id: 'dt-empty', name: 'Empty', periods: [] }] });
+      useScheduleStore.setState({
+        days: daysWithPeriods,
+        dayTypes: [earlyRelease, { id: 'dt-empty', name: 'Empty', periods: [] }],
+        weekdayChoices: { 1: 'dt-early', 3: 'dt-empty' },
+      });
 
       render(<ScheduleScreen />);
 
@@ -151,6 +154,19 @@ describe('ScheduleScreen', () => {
       await waitFor(() => expect(useScheduleStore.getState().dayTypes.map((t) => t.name)).toEqual(['Assembly']));
       const id = useScheduleStore.getState().dayTypes[0].id;
       expect(push).toHaveBeenCalledWith(`/day-type/${id}`);
+    });
+
+    it('closes the New Day Type sheet and saves nothing when Pro is lost while it is open', () => {
+      useProStore.setState({ status: 'yes', lastKnown: true });
+      render(<ScheduleScreen />);
+      fireEvent.press(screen.getByText('Add Day Type'));
+      fireEvent.changeText(screen.getByLabelText('Day type name'), 'Sneaky');
+
+      act(() => useProStore.setState({ status: 'no', lastKnown: false }));
+
+      expect(screen.queryByLabelText('Day type name')).toBeNull();
+      expect(useScheduleStore.getState().dayTypes).toEqual([]);
+      expect(push).not.toHaveBeenCalled();
     });
 
     it('refuses a duplicate name and disables Save while the name is empty', () => {
