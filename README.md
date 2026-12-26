@@ -36,6 +36,14 @@ npm test
 npm run test:watch
 ```
 
+## Public holiday data
+
+`assets/holidays.json` holds every country's nationwide public holidays from the `holidays` Python package (MIT; its notice is shown under Settings → Acknowledgements). It covers the year it was generated through three years ahead, so regenerate it once a year in a throwaway virtual environment and commit the result:
+
+```bash
+python3 -m venv /tmp/holidays-venv && /tmp/holidays-venv/bin/pip install -r scripts/requirements-holidays.txt && /tmp/holidays-venv/bin/python scripts/generate-holidays.py
+```
+
 ## Releasing
 
 Bump the version, create a tag, and push to trigger a TestFlight build:

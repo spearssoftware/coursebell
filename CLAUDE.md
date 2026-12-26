@@ -35,6 +35,14 @@ to Buy locally: run `npx expo prebuild --platform ios`, open
 Xcode's Debug → StoreKit → Manage Transactions refunds purchases and approves
 Ask to Buy requests. `prebuild --clean` drops the scheme setting.
 
+## Public holiday data
+
+`assets/holidays.json` holds every country's nationwide public holidays from the `holidays` Python package (MIT; its notice is shown under Settings → Acknowledgements). It covers the year it was generated through three years ahead, so regenerate it once a year in a throwaway virtual environment and commit the result:
+
+```bash
+python3 -m venv /tmp/holidays-venv && /tmp/holidays-venv/bin/pip install -r scripts/requirements-holidays.txt && /tmp/holidays-venv/bin/python scripts/generate-holidays.py
+```
+
 ## Releases
 
 `main` is protected, so the version bump has to land through a pull request. The
