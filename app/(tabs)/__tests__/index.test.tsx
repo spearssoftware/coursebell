@@ -6,6 +6,15 @@ import type { DaySchedule, Period } from '../../../src/types';
 
 import TodayScreen from '../index';
 
+jest.mock('../../../modules/exact-alarms', () => ({
+  canScheduleExactAlarms: jest.fn(() => true),
+  openExactAlarmSettings: jest.fn(),
+}));
+const ExactAlarms = jest.requireMock('../../../modules/exact-alarms') as {
+  canScheduleExactAlarms: jest.Mock;
+  openExactAlarmSettings: jest.Mock;
+};
+
 const mondayPeriods: Period[] = [
   { id: 'p-1', label: 'Period 1', startTime: '08:00', endTime: '08:50', sortOrder: 0, bellAtStart: true, bellAtEnd: true, bellBeforeEnd: true },
   { id: 'p-2', label: 'Lunch', startTime: '12:00', endTime: '12:30', sortOrder: 1, bellAtStart: false, bellAtEnd: false, bellBeforeEnd: false },
@@ -214,5 +223,50 @@ describe('TodayScreen — blocked notifications banner', () => {
 
     expect(mockRequestPerms).toHaveBeenCalledTimes(1);
     expect(openSettings).not.toHaveBeenCalled();
+  });
+});
+
+describe('TodayScreen — exact alarms banner', () => {
+  const Notifications = require('expo-notifications');
+  const mockGetPerms = Notifications.getPermissionsAsync as jest.Mock;
+  const BANNER = /Bells may ring late/;
+
+  async function renderToday({ notifications, exact }: { notifications: 'granted' | 'denied'; exact: boolean }) {
+    jest.setSystemTime(new Date(2026, 1, 16, 7, 30, 0));
+    setStoreForDay(1, mondayPeriods);
+    useSettingsStore.setState({ notificationsEnabled: true, isLoaded: true });
+    mockGetPerms.mockResolvedValue({ status: notifications, canAskAgain: true });
+    ExactAlarms.canScheduleExactAlarms.mockReturnValue(exact);
+    render(<TodayScreen />);
+    await act(async () => {});
+  }
+
+  afterEach(() => {
+    mockGetPerms.mockResolvedValue({ status: 'granted' });
+    ExactAlarms.canScheduleExactAlarms.mockReturnValue(true);
+    ExactAlarms.openExactAlarmSettings.mockClear();
+  });
+
+  it('opens the Alarms & reminders switch when exact alarms are off', async () => {
+    await renderToday({ notifications: 'granted', exact: false });
+
+    await act(async () => {
+      fireEvent.press(screen.getByText(BANNER));
+    });
+
+    expect(ExactAlarms.openExactAlarmSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays hidden while exact alarms are allowed', async () => {
+    await renderToday({ notifications: 'granted', exact: true });
+
+    expect(screen.queryByText(BANNER)).toBeNull();
+  });
+
+  it('gives way to the blocked notifications banner', async () => {
+    await renderToday({ notifications: 'denied', exact: false });
+
+    expect(screen.getByText(/Notifications are blocked/)).toBeTruthy();
+    expect(screen.queryByText(BANNER)).toBeNull();
   });
 });

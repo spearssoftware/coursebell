@@ -3,22 +3,21 @@
 // with how far ahead it was booked: a bell booked three minutes out arrived
 // 52 seconds late on an Android 17 emulator.
 //
-// USE_EXACT_ALARM (Android 13+) is granted at install with nothing for the
-// user to switch on. Google Play allows it only for alarm, timer and calendar
-// apps, and asks for a declaration in the Play Console. Android 12 only has
-// SCHEDULE_EXACT_ALARM, which is granted by default there; maxSdkVersion keeps
-// its "Alarms & reminders" switch out of Settings on newer versions.
+// SCHEDULE_EXACT_ALARM, not USE_EXACT_ALARM: Google Play allows USE_EXACT_ALARM
+// only for alarm, timer and calendar apps. SCHEDULE_EXACT_ALARM is granted by
+// default on Android 12 and 13, but from Android 14 a fresh install starts
+// without it, so the Today screen sends the teacher to its "Alarms & reminders"
+// switch (modules/exact-alarms).
 const { withAndroidManifest } = require('expo/config-plugins');
 
-const PERMISSIONS = [
-  { 'android:name': 'android.permission.USE_EXACT_ALARM' },
-  { 'android:name': 'android.permission.SCHEDULE_EXACT_ALARM', 'android:maxSdkVersion': '32' },
-];
+const PERMISSIONS = [{ 'android:name': 'android.permission.SCHEDULE_EXACT_ALARM' }];
+// Dropped from an android/ folder left over from an earlier prebuild.
+const REMOVED = ['android.permission.USE_EXACT_ALARM'];
 
 module.exports = function withExactAlarms(config) {
   return withAndroidManifest(config, (config) => {
     const { manifest } = config.modResults;
-    const names = PERMISSIONS.map((p) => p['android:name']);
+    const names = [...PERMISSIONS.map((p) => p['android:name']), ...REMOVED];
     manifest['uses-permission'] = [
       ...(manifest['uses-permission'] ?? []).filter((p) => !names.includes(p.$['android:name'])),
       ...PERMISSIONS.map(($) => ({ $ })),
