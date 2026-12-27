@@ -56,12 +56,13 @@ export default function TodayScreen() {
         setExactAlarmsDenied(false);
         return;
       }
-      const check = () => {
+      // Both set together, so the exact-alarm banner never flashes before the
+      // blocked-notifications banner that takes its place.
+      const check = () =>
         Notifications.getPermissionsAsync().then(({ status }) => {
           setOsPermissionDenied(status !== 'granted');
+          setExactAlarmsDenied(!canScheduleExactAlarms());
         });
-        setExactAlarmsDenied(!canScheduleExactAlarms());
-      };
       check();
       const sub = AppState.addEventListener('change', (state) => {
         if (state === 'active') check();
@@ -137,7 +138,7 @@ export default function TodayScreen() {
         >
           <Ionicons name="time-outline" size={16} color={colors.white} />
           <Text style={styles.permissionBannerText}>
-            Bells may ring late — tap to allow Alarms & reminders
+            Bells can ring late — tap to allow Alarms & reminders
           </Text>
         </TouchableOpacity>
       )}

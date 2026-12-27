@@ -1,4 +1,4 @@
-import { Linking, Platform } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useScheduleStore } from '../../../src/store/schedule-store';
 import { useSettingsStore } from '../../../src/store/settings-store';
@@ -8,7 +8,7 @@ import TodayScreen from '../index';
 
 jest.mock('../../../modules/exact-alarms', () => ({
   canScheduleExactAlarms: jest.fn(() => true),
-  openExactAlarmSettings: jest.fn(),
+  openExactAlarmSettings: jest.fn(() => Promise.resolve()),
 }));
 const ExactAlarms = jest.requireMock('../../../modules/exact-alarms') as {
   canScheduleExactAlarms: jest.Mock;
@@ -32,6 +32,8 @@ function setStoreForDay(dayOfWeek: number, periods: Period[]) {
 
 beforeEach(() => {
   jest.useFakeTimers();
+  // Re-seeded each time: restoreAllMocks in other blocks can clear the factory's.
+  ExactAlarms.canScheduleExactAlarms.mockReturnValue(true);
   useSettingsStore.setState({ warningMinutes: 2, mutedDate: null, isLoaded: true });
 });
 
@@ -229,7 +231,7 @@ describe('TodayScreen — blocked notifications banner', () => {
 describe('TodayScreen — exact alarms banner', () => {
   const Notifications = require('expo-notifications');
   const mockGetPerms = Notifications.getPermissionsAsync as jest.Mock;
-  const BANNER = /Bells may ring late/;
+  const BANNER = /Bells can ring late/;
 
   async function renderToday({ notifications, exact }: { notifications: 'granted' | 'denied'; exact: boolean }) {
     jest.setSystemTime(new Date(2026, 1, 16, 7, 30, 0));
@@ -242,8 +244,8 @@ describe('TodayScreen — exact alarms banner', () => {
   }
 
   afterEach(() => {
+    jest.restoreAllMocks();
     mockGetPerms.mockResolvedValue({ status: 'granted' });
-    ExactAlarms.canScheduleExactAlarms.mockReturnValue(true);
     ExactAlarms.openExactAlarmSettings.mockClear();
   });
 
@@ -259,6 +261,25 @@ describe('TodayScreen — exact alarms banner', () => {
 
   it('stays hidden while exact alarms are allowed', async () => {
     await renderToday({ notifications: 'granted', exact: true });
+
+    expect(screen.queryByText(BANNER)).toBeNull();
+  });
+
+  it('checks again when the app returns from Settings', async () => {
+    const listeners: Array<(state: string) => void> = [];
+    (jest.spyOn(AppState, 'addEventListener') as unknown as jest.Mock).mockImplementation(
+      (_: string, cb: (state: string) => void) => {
+        listeners.push(cb);
+        return { remove: jest.fn() };
+      },
+    );
+    await renderToday({ notifications: 'granted', exact: false });
+    expect(screen.getByText(BANNER)).toBeTruthy();
+
+    ExactAlarms.canScheduleExactAlarms.mockReturnValue(true);
+    await act(async () => {
+      listeners.forEach((cb) => cb('active'));
+    });
 
     expect(screen.queryByText(BANNER)).toBeNull();
   });

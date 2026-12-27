@@ -3,7 +3,7 @@ import { requireOptionalNativeModule } from 'expo';
 
 interface ExactAlarmsModule {
   canScheduleExactAlarms(): boolean;
-  openExactAlarmSettings(): void;
+  openExactAlarmSettings(): Promise<void>;
 }
 
 // Android only. Elsewhere, or in a build without the native module, report
@@ -15,6 +15,10 @@ export function canScheduleExactAlarms(): boolean {
   return native?.canScheduleExactAlarms() ?? true;
 }
 
-export function openExactAlarmSettings(): void {
-  native?.openExactAlarmSettings();
+export async function openExactAlarmSettings(): Promise<void> {
+  try {
+    await native?.openExactAlarmSettings();
+  } catch (e) {
+    console.warn('Could not open exact alarm settings', e);
+  }
 }
