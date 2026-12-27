@@ -30,7 +30,8 @@ changes go in `app.json` or a config plugin.
   that one to alarm and calendar apps). Android 14+ starts a fresh install
   without it, so the Today screen shows a banner that opens the app's "Alarms &
   reminders" switch. Bells are rebooked on return from background, which picks
-  up the new setting.
+  up the new setting. Switching it off again makes Android stop the app and
+  cancel its alarms, so no bell rings until CourseBell is next opened.
 
 ## Commands
 

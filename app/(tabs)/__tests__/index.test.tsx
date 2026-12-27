@@ -7,8 +7,8 @@ import type { DaySchedule, Period } from '../../../src/types';
 import TodayScreen from '../index';
 
 jest.mock('../../../modules/exact-alarms', () => ({
-  canScheduleExactAlarms: jest.fn(() => true),
-  openExactAlarmSettings: jest.fn(() => Promise.resolve()),
+  canScheduleExactAlarms: jest.fn(),
+  openExactAlarmSettings: jest.fn(),
 }));
 const ExactAlarms = jest.requireMock('../../../modules/exact-alarms') as {
   canScheduleExactAlarms: jest.Mock;
@@ -32,7 +32,7 @@ function setStoreForDay(dayOfWeek: number, periods: Period[]) {
 
 beforeEach(() => {
   jest.useFakeTimers();
-  // Re-seeded each time: restoreAllMocks in other blocks can clear the factory's.
+  jest.clearAllMocks();
   ExactAlarms.canScheduleExactAlarms.mockReturnValue(true);
   useSettingsStore.setState({ warningMinutes: 2, mutedDate: null, isLoaded: true });
 });
@@ -246,7 +246,6 @@ describe('TodayScreen — exact alarms banner', () => {
   afterEach(() => {
     jest.restoreAllMocks();
     mockGetPerms.mockResolvedValue({ status: 'granted' });
-    ExactAlarms.openExactAlarmSettings.mockClear();
   });
 
   it('opens the Alarms & reminders switch when exact alarms are off', async () => {

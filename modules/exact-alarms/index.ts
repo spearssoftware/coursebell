@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { Linking } from 'react-native';
 import { requireOptionalNativeModule } from 'expo';
 
 interface ExactAlarmsModule {
@@ -6,10 +6,9 @@ interface ExactAlarmsModule {
   openExactAlarmSettings(): Promise<void>;
 }
 
-// Android only. Elsewhere, or in a build without the native module, report
-// exact alarms as allowed so nothing asks the teacher to change a setting.
-const native =
-  Platform.OS === 'android' ? requireOptionalNativeModule<ExactAlarmsModule>('ExactAlarms') : null;
+// Registered on Android only (expo-module.config.json). Elsewhere, or in a build
+// without it, exact alarms read as allowed, so nothing asks to change a setting.
+const native = requireOptionalNativeModule<ExactAlarmsModule>('ExactAlarms');
 
 export function canScheduleExactAlarms(): boolean {
   return native?.canScheduleExactAlarms() ?? true;
@@ -18,7 +17,8 @@ export function canScheduleExactAlarms(): boolean {
 export async function openExactAlarmSettings(): Promise<void> {
   try {
     await native?.openExactAlarmSettings();
-  } catch (e) {
-    console.warn('Could not open exact alarm settings', e);
+  } catch {
+    // Neither settings screen opened; the system settings app is the last resort.
+    await Linking.openSettings();
   }
 }

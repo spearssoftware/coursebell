@@ -24,21 +24,15 @@ class ExactAlarmsModule : Module() {
       alarmManager?.canScheduleExactAlarms() ?: true
     }
 
-    // Opens this app's "Alarms & reminders" switch, or its app settings where a
-    // device has no such screen.
+    // Opens this app's "Alarms & reminders" switch, or its app settings on a
+    // device with no such screen. Only called from a tap, so an activity exists.
     AsyncFunction("openExactAlarmSettings") {
-      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@AsyncFunction
-      val context = appContext.currentActivity ?: appContext.reactContext ?: return@AsyncFunction
-      val packageUri = Uri.parse("package:${context.packageName}")
-      fun open(action: String) {
-        val intent = Intent(action, packageUri)
-        if (appContext.currentActivity == null) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
-      }
+      val activity = appContext.currentActivity ?: return@AsyncFunction
+      val packageUri = Uri.parse("package:${activity.packageName}")
       try {
-        open(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+        activity.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, packageUri))
       } catch (e: ActivityNotFoundException) {
-        open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+        activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri))
       }
     }.runOnQueue(Queues.MAIN)
   }
