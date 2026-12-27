@@ -5,6 +5,15 @@ import * as Notifications from 'expo-notifications';
 import { useSettingsStore } from '../../src/store/settings-store';
 import OnboardingScreen from '../onboarding';
 
+jest.mock('../../modules/exact-alarms', () => ({
+  canScheduleExactAlarms: jest.fn(),
+  openExactAlarmSettings: jest.fn(),
+}));
+const ExactAlarms = jest.requireMock('../../modules/exact-alarms') as {
+  canScheduleExactAlarms: jest.Mock;
+  openExactAlarmSettings: jest.Mock;
+};
+
 const mockGetPerms = Notifications.getPermissionsAsync as jest.Mock;
 const mockRequestPerms = Notifications.requestPermissionsAsync as jest.Mock;
 
@@ -28,6 +37,7 @@ beforeEach(() => {
   jest.spyOn(FlatList.prototype, 'scrollToIndex').mockImplementation(() => {});
   mockGetPerms.mockResolvedValue({ status: 'undetermined' });
   mockRequestPerms.mockResolvedValue({ status: 'denied' });
+  ExactAlarms.canScheduleExactAlarms.mockReturnValue(true);
   useSettingsStore.setState({ hasCompletedOnboarding: false });
 });
 
@@ -91,5 +101,31 @@ describe('OnboardingScreen — Get Started', () => {
     await act(async () => answer({ status: 'denied' }));
 
     expect(mockRequestPerms).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('OnboardingScreen — exact alarms step', () => {
+  it('asks for Alarms & reminders when exact alarms are off', async () => {
+    ExactAlarms.canScheduleExactAlarms.mockReturnValue(false);
+    render(<OnboardingScreen />);
+    await press('Next');
+    await press('Next');
+    await press('Next');
+
+    expect(screen.getByText('Ring on the Minute')).toBeTruthy();
+    await press('Allow Alarms & reminders');
+
+    expect(ExactAlarms.openExactAlarmSettings).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Allow Alarms & reminders')).toBeNull();
+  });
+
+  it('skips the step while exact alarms are allowed', async () => {
+    render(<OnboardingScreen />);
+    await press('Next');
+    await press('Next');
+    await press('Next');
+
+    expect(screen.queryByText('Ring on the Minute')).toBeNull();
+    expect(screen.getByText('Get Started')).toBeTruthy();
   });
 });
