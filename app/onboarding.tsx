@@ -1,5 +1,6 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import {
+  AppState,
   View,
   Text,
   StyleSheet,
@@ -62,16 +63,25 @@ const STEPS: OnboardingStep[] = [
 
 export default function OnboardingScreen() {
   // The exact-alarm step only shows on Android, and only while the setting is off.
+  const [exactAlarmsAllowed, setExactAlarmsAllowed] = useState(canScheduleExactAlarms);
   const [steps] = useState(() =>
-    canScheduleExactAlarms() ? STEPS.filter((s) => s.action !== 'exactAlarms') : STEPS,
+    exactAlarmsAllowed ? STEPS.filter((s) => s.action !== 'exactAlarms') : STEPS,
   );
   const [currentStep, setCurrentStep] = useState(0);
   const [notificationsRequested, setNotificationsRequested] = useState(false);
-  const [exactAlarmsRequested, setExactAlarmsRequested] = useState(false);
   const flatListRef = useRef<FlatList>(null);
   const finishing = useRef(false);
   const router = useRouter();
   const completeOnboarding = useSettingsStore((s) => s.completeOnboarding);
+
+  // Checked again on return from Settings, so the button stays until the
+  // teacher has actually turned the switch on.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setExactAlarmsAllowed(canScheduleExactAlarms());
+    });
+    return () => sub.remove();
+  }, []);
 
   const goToStep = (step: number) => {
     setCurrentStep(step);
@@ -106,16 +116,11 @@ export default function OnboardingScreen() {
     setNotificationsRequested(true);
   };
 
-  const handleRequestExactAlarms = async () => {
-    await openExactAlarmSettings();
-    setExactAlarmsRequested(true);
-  };
-
   const step = steps[currentStep];
   const isLast = currentStep === steps.length - 1;
   const showNotificationButton =
     step.action === 'notifications' && !notificationsRequested;
-  const showExactAlarmButton = step.action === 'exactAlarms' && !exactAlarmsRequested;
+  const showExactAlarmButton = step.action === 'exactAlarms' && !exactAlarmsAllowed;
 
   return (
     <View style={styles.container}>
@@ -164,7 +169,7 @@ export default function OnboardingScreen() {
         {showExactAlarmButton && (
           <TouchableOpacity
             style={styles.notificationButton}
-            onPress={handleRequestExactAlarms}
+            onPress={openExactAlarmSettings}
             activeOpacity={0.8}
           >
             <Ionicons name="alarm" size={20} color={colors.white} />

@@ -19,6 +19,6 @@ export async function openExactAlarmSettings(): Promise<void> {
     await native?.openExactAlarmSettings();
   } catch {
     // Neither settings screen opened; the system settings app is the last resort.
-    await Linking.openSettings();
+    await Linking.openSettings().catch((e) => console.warn('Could not open settings', e));
   }
 }
