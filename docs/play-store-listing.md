@@ -64,9 +64,8 @@ In `docs/play-store-assets/`:
 
 - `icon-512.png`: app icon, 512 × 512
 - `feature-graphic.png`: 1024 × 500, no transparency
-
-- `phone/`: five captioned phone screenshots, 1080 × 1920 (Google requires 9:16),
-  in display order
+- `phone/`: five captioned phone screenshots, 1080 × 1920, in display
+  order (Google requires 9:16 or 16:9)
 
 The screenshots come from the Android app on a Pixel 8 emulator with a sample
 schedule and the status bar cropped off. The App Store frames can't be reused:
