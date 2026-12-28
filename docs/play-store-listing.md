@@ -65,6 +65,10 @@ In `docs/play-store-assets/`:
 - `icon-512.png`: app icon, 512 × 512
 - `feature-graphic.png`: 1024 × 500, no transparency
 
-Phone screenshots have to be captured on Android. The App Store frames show the
-iOS app and exceed Google's limit on the ratio of the long side to the short
-side.
+- `phone/`: five captioned phone screenshots, 1080 × 1920 (Google requires 9:16),
+  in display order
+
+The screenshots come from the Android app on a Pixel 8 emulator with a sample
+schedule and the status bar cropped off. The App Store frames can't be reused:
+they show the iOS app and aren't 9:16. Retake the affected ones when a screen
+changes.
