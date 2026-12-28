@@ -25,7 +25,7 @@ const SOUND_ASSETS: Record<BellSound, ReturnType<typeof require>> = {
   'eight-bit': require('../../assets/sounds/eight_bit.wav'),
 };
 
-const PRIVACY_POLICY_URL = 'https://github.com/spearssoftware/coursebell/blob/main/PRIVACY.md';
+const PRIVACY_POLICY_URL = 'https://coursebell.app/privacy/';
 
 const BELL_SOUNDS = BELL_SOUND_IDS.map((id) => ({ id, label: BELL_SOUND_LABELS[id] }));
 

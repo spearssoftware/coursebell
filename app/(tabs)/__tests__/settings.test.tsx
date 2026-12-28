@@ -41,7 +41,7 @@ describe('SettingsScreen', () => {
     fireEvent.press(screen.getByText('Privacy Policy'));
 
     expect(openURL).toHaveBeenCalledWith(
-      'https://github.com/spearssoftware/coursebell/blob/main/PRIVACY.md',
+      'https://coursebell.app/privacy/',
     );
     openURL.mockRestore();
   });
