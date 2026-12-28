@@ -3,7 +3,8 @@
 Source of truth for the CourseBell store listing on Google Play (package
 `app.coursebell`, English (United States)). Edit here first, then paste into the
 Play Console. Headings show Google's character limits. Every claim must hold for
-the shipped Android app; privacy claims follow PRIVACY.md.
+the shipped Android app; privacy claims follow
+https://coursebell.app/privacy/.
 
 This is separate from `app-store-listing.md` because some of that copy is true
 only on iOS, such as alerts that break through Focus.
@@ -56,7 +57,7 @@ Built for school weeks that repeat by weekday: the same bells every Monday, a di
 
 - App or game: App
 - Category: Education
-- Privacy policy: https://github.com/spearssoftware/coursebell/blob/main/PRIVACY.md
+- Privacy policy: https://coursebell.app/privacy/
 
 ## Graphics
 
