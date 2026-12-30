@@ -60,7 +60,8 @@ const saveState = (state: ReviewPromptState) =>
 
 // Unreadable values count as never having happened. Times still to come mean the
 // device clock was wrong when they were saved: the run of bells starts over, and
-// the last ask counts as now, so fixing the clock can't bring a second one early.
+// the last ask counts as now, so setting a fast clock right can't bring a second
+// one early.
 async function loadState(nowMs: number): Promise<ReviewPromptState> {
   const json = await AsyncStorage.getItem(REVIEW_PROMPT_KEY);
   let saved: Partial<Record<keyof ReviewPromptState, unknown>> | null = null;

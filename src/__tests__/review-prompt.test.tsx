@@ -86,6 +86,16 @@ describe('review prompt on the Today screen', () => {
     expect(requestReview).toHaveBeenCalledTimes(1);
   });
 
+  it('does not ask in the first few seconds after the app opens', async () => {
+    await save({ bellsSince: at(8, 0, -30).getTime(), lastAskedAt: null });
+    jest.setSystemTime(at(15, 0));
+    render(<TodayScreen />);
+    await wait(4900);
+    expect(requestReview).not.toHaveBeenCalled();
+    await wait(200);
+    expect(requestReview).toHaveBeenCalledTimes(1);
+  });
+
   it('does not ask a minute short of two weeks', async () => {
     await save({ bellsSince: at(15, 1, -14).getTime(), lastAskedAt: null });
     await openToday(at(15, 0));
