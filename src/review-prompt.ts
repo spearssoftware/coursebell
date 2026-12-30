@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
@@ -19,7 +19,7 @@ const DAYS_OF_BELLS = 14;
 const DAYS_BETWEEN_ASKS = 180;
 const MINUTES_AFTER_SCHOOL = 5;
 // Lets the screen settle, so opening the app isn't met by a pop-up.
-export const SETTLE_MS = 2000;
+export const SETTLE_MS = 5000;
 
 interface ReviewPromptState {
   /** When bells were first seen set up to ring, with no break noticed since. */
@@ -55,8 +55,12 @@ export function isGoodMoment(now: Date): boolean {
   return isAfterSchool(periods, warningMinutes, now);
 }
 
-// Unreadable values, and times still to come because the device clock was wrong
-// when they were saved, count as never having happened.
+const saveState = (state: ReviewPromptState) =>
+  AsyncStorage.setItem(REVIEW_PROMPT_KEY, JSON.stringify(state));
+
+// Unreadable values count as never having happened. Times still to come mean the
+// device clock was wrong when they were saved: the run of bells starts over, and
+// the last ask counts as now, so fixing the clock can't bring a second one early.
 async function loadState(nowMs: number): Promise<ReviewPromptState> {
   const json = await AsyncStorage.getItem(REVIEW_PROMPT_KEY);
   let saved: Partial<Record<keyof ReviewPromptState, unknown>> | null = null;
@@ -65,12 +69,14 @@ async function loadState(nowMs: number): Promise<ReviewPromptState> {
   } catch {
     // Starts over below.
   }
-  const past = (time: unknown) => (typeof time === 'number' && time <= nowMs ? time : null);
-  return { bellsSince: past(saved?.bellsSince), lastAskedAt: past(saved?.lastAskedAt) };
+  const { bellsSince, lastAskedAt } = saved ?? {};
+  const state: ReviewPromptState = {
+    bellsSince: typeof bellsSince === 'number' && bellsSince <= nowMs ? bellsSince : null,
+    lastAskedAt: typeof lastAskedAt === 'number' ? Math.min(lastAskedAt, nowMs) : null,
+  };
+  if (state.lastAskedAt !== null && state.lastAskedAt !== lastAskedAt) await saveState(state);
+  return state;
 }
-
-const saveState = (state: ReviewPromptState) =>
-  AsyncStorage.setItem(REVIEW_PROMPT_KEY, JSON.stringify(state));
 
 async function bellsCanRing(now: Date): Promise<boolean> {
   const { notificationsEnabled, warningMinutes } = useSettingsStore.getState();
@@ -111,17 +117,25 @@ async function askForReview(stillShowing: () => boolean): Promise<void> {
   await StoreReview.requestReview();
 }
 
+const warn = (e: unknown) => console.warn('Failed to ask for a store review', e);
+
 /**
  * Asks for a store rating when the Today screen is showing at a good moment.
  * The screen re-renders as time passes, which is what notices school ending.
  */
 export function useReviewPrompt(): void {
   const goodMoment = isGoodMoment(new Date());
+  const notificationsEnabled = useSettingsStore((s) => s.notificationsEnabled);
+
+  // The switch is on another tab, where the focus effect below doesn't run.
+  useEffect(() => {
+    if (!notificationsEnabled) shouldAskForReview().catch(warn);
+  }, [notificationsEnabled]);
+
   useFocusEffect(
     useCallback(() => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       let visit = 0;
-      const warn = (e: unknown) => console.warn('Failed to ask for a store review', e);
       const stop = () => {
         visit++;
         clearTimeout(timer);
@@ -133,7 +147,7 @@ export function useReviewPrompt(): void {
           timer = setTimeout(() => askForReview(() => current === visit).catch(warn), SETTLE_MS);
         }
       };
-      if (AppState.currentState !== 'background') check().catch(warn);
+      if (AppState.currentState === 'active') check().catch(warn);
       const sub = AppState.addEventListener('change', (state) => {
         if (state === 'active') check().catch(warn);
         else stop();

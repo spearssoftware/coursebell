@@ -9,8 +9,10 @@ import { useSettingsStore } from '../store/settings-store';
 import type { Period } from '../types';
 import TodayScreen from '../../app/(tabs)/index';
 
+let mockFocused = true;
 jest.mock('expo-router', () => ({
-  useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
+  useFocusEffect: (effect: () => void) =>
+    require('react').useEffect(() => (mockFocused ? effect() : undefined), [effect, mockFocused]),
 }));
 
 const period = (startTime: string, endTime: string, over: Partial<Period> = {}): Period => ({
@@ -45,6 +47,8 @@ beforeEach(async () => {
   await AsyncStorage.clear();
   getPermissions.mockResolvedValue({ status: 'granted' });
   listeners = [];
+  mockFocused = true;
+  AppState.currentState = 'active';
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
     const l = listener as (state: string) => void;
     listeners.push(l);
@@ -210,12 +214,46 @@ describe('review prompt on the Today screen', () => {
   it.each([
     ['unreadable', '{bad'],
     ['the wrong type', '{"bellsSince":"x","lastAskedAt":{}}'],
-    ['in the future', JSON.stringify({ bellsSince: at(15, 0, 9).getTime(), lastAskedAt: at(15, 0, 9).getTime() })],
+    ['in the future', JSON.stringify({ bellsSince: at(15, 0, 9).getTime(), lastAskedAt: null })],
   ])('starts over when the saved state is %s', async (_what, json) => {
     await AsyncStorage.setItem(REVIEW_PROMPT_KEY, json);
     await openToday(at(15, 0));
     expect(requestReview).not.toHaveBeenCalled();
     expect(await saved()).toEqual({ bellsSince: at(15, 0).getTime(), lastAskedAt: null });
+  });
+
+  it('counts an ask made while the clock was ahead as made now', async () => {
+    const bellsSince = at(8, 0, -30).getTime();
+    await save({ bellsSince, lastAskedAt: at(15, 0, 9).getTime() });
+    await openToday(at(15, 0));
+    expect(requestReview).not.toHaveBeenCalled();
+    expect(await saved()).toEqual({ bellsSince, lastAskedAt: at(15, 0).getTime() });
+  });
+
+  it('starts over when bells are turned off and on from another tab', async () => {
+    await save({ bellsSince: at(8, 0, -30).getTime(), lastAskedAt: null });
+    const view = await openToday(at(12, 0));
+    mockFocused = false;
+    view.rerender(<TodayScreen />);
+    await act(async () => useSettingsStore.setState({ notificationsEnabled: false }));
+    expect((await saved()).bellsSince).toBeNull();
+    await act(async () => useSettingsStore.setState({ notificationsEnabled: true }));
+
+    jest.setSystemTime(at(15, 0));
+    mockFocused = true;
+    view.rerender(<TodayScreen />);
+    await wait(SETTLE_MS);
+    expect(requestReview).not.toHaveBeenCalled();
+  });
+
+  it('waits for the app to be active, not just in view', async () => {
+    await save({ bellsSince: at(8, 0, -30).getTime(), lastAskedAt: null });
+    AppState.currentState = 'inactive';
+    await openToday(at(15, 0));
+    expect(requestReview).not.toHaveBeenCalled();
+    await emitAppState('active');
+    await wait(SETTLE_MS);
+    expect(requestReview).toHaveBeenCalledTimes(1);
   });
 
   it('leaves the ask unspent where the store pop-up is unavailable', async () => {
