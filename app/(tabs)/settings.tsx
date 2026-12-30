@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert, Linking } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert, Linking, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { useAudioPlayer } from 'expo-audio';
 import { Ionicons } from '@expo/vector-icons';
@@ -26,6 +26,11 @@ const SOUND_ASSETS: Record<BellSound, ReturnType<typeof require>> = {
 };
 
 const PRIVACY_POLICY_URL = 'https://coursebell.app/privacy/';
+
+// A link, not the in-app rating pop-up: the stores may silently not show that
+// one, which would leave the row doing nothing.
+const APP_STORE_REVIEW_URL = 'https://apps.apple.com/app/id6759270803?action=write-review';
+const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=app.coursebell';
 
 const BELL_SOUNDS = BELL_SOUND_IDS.map((id) => ({ id, label: BELL_SOUND_LABELS[id] }));
 
@@ -104,6 +109,13 @@ export default function SettingsScreen() {
   const handleOpenPrivacyPolicy = () => {
     Linking.openURL(PRIVACY_POLICY_URL).catch(() =>
       Alert.alert('Could Not Open Link', `Read the privacy policy at ${PRIVACY_POLICY_URL}`),
+    );
+  };
+
+  const handleRate = () => {
+    const url = Platform.OS === 'android' ? PLAY_STORE_URL : APP_STORE_REVIEW_URL;
+    Linking.openURL(url).catch(() =>
+      Alert.alert('Could Not Open Link', `Rate CourseBell at ${url}`),
     );
   };
 
@@ -246,6 +258,15 @@ export default function SettingsScreen() {
             <Text style={styles.rowLabel}>CourseBell</Text>
             <Text style={styles.versionText}>v{Constants.expoConfig?.version ?? '—'}</Text>
           </View>
+          <TouchableOpacity
+            style={[styles.row, styles.rowDivider]}
+            onPress={handleRate}
+            activeOpacity={0.6}
+            accessibilityRole="link"
+          >
+            <Text style={styles.rowLabel}>Rate CourseBell</Text>
+            <Ionicons name="open-outline" size={16} color={colors.textTertiary} />
+          </TouchableOpacity>
           <TouchableOpacity
             style={[styles.row, styles.rowDivider]}
             onPress={handleOpenPrivacyPolicy}
