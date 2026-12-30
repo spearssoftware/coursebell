@@ -168,6 +168,56 @@ describe('review prompt on the Today screen', () => {
     expect(requestReview).not.toHaveBeenCalled();
   });
 
+  it('asks a teacher whose only bells are on one weekday', async () => {
+    useScheduleStore.setState({ days: [{ dayOfWeek: 1, periods: SCHOOL_DAY }] });
+    await save({ bellsSince: at(15, 0, -14).getTime(), lastAskedAt: null });
+    await openToday(at(15, 0));
+    expect(requestReview).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask once bells are turned off while the screen settles', async () => {
+    await save({ bellsSince: at(8, 0, -30).getTime(), lastAskedAt: null });
+    jest.setSystemTime(at(15, 0));
+    render(<TodayScreen />);
+    await wait(500);
+    act(() => useSettingsStore.setState({ notificationsEnabled: false }));
+    await wait(SETTLE_MS);
+    expect(requestReview).not.toHaveBeenCalled();
+  });
+
+  it('does not ask if the teacher leaves while permission is being checked', async () => {
+    await save({ bellsSince: at(8, 0, -30).getTime(), lastAskedAt: null });
+    jest.setSystemTime(at(15, 0));
+    let grant: (value: object) => void = () => {};
+    getPermissions.mockReturnValue(new Promise((resolve) => { grant = resolve; }));
+    render(<TodayScreen />).unmount();
+    await act(async () => grant({ status: 'granted' }));
+    await wait(SETTLE_MS);
+    expect(requestReview).not.toHaveBeenCalled();
+  });
+
+  it('does not ask if the teacher leaves while the store is being checked', async () => {
+    await save({ bellsSince: at(8, 0, -30).getTime(), lastAskedAt: null });
+    let available: (value: boolean) => void = () => {};
+    (StoreReview.isAvailableAsync as jest.Mock).mockReturnValueOnce(new Promise((resolve) => { available = resolve; }));
+    const view = await openToday(at(15, 0));
+    view.unmount();
+    await act(async () => available(true));
+    expect(requestReview).not.toHaveBeenCalled();
+    expect((await saved()).lastAskedAt).toBeNull();
+  });
+
+  it.each([
+    ['unreadable', '{bad'],
+    ['the wrong type', '{"bellsSince":"x","lastAskedAt":{}}'],
+    ['in the future', JSON.stringify({ bellsSince: at(15, 0, 9).getTime(), lastAskedAt: at(15, 0, 9).getTime() })],
+  ])('starts over when the saved state is %s', async (_what, json) => {
+    await AsyncStorage.setItem(REVIEW_PROMPT_KEY, json);
+    await openToday(at(15, 0));
+    expect(requestReview).not.toHaveBeenCalled();
+    expect(await saved()).toEqual({ bellsSince: at(15, 0).getTime(), lastAskedAt: null });
+  });
+
   it('leaves the ask unspent where the store pop-up is unavailable', async () => {
     await save({ bellsSince: at(8, 0, -30).getTime(), lastAskedAt: null });
     (StoreReview.isAvailableAsync as jest.Mock).mockResolvedValueOnce(false);
