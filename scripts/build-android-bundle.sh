@@ -6,18 +6,18 @@
 # builds with the debug key, so the key is passed to Gradle here instead of
 # being written into build.gradle.
 #
-# Needs ANDROID_KEYSTORE_FILE (absolute path), ANDROID_KEYSTORE_PASSWORD and
-# ANDROID_KEY_ALIAS. The key and the keystore share one password.
+# Needs ANDROID_KEYSTORE_FILE (absolute path), ANDROID_KEYSTORE_PASSWORD,
+# ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD.
 set -euo pipefail
 
-: "${ANDROID_KEYSTORE_FILE:?}" "${ANDROID_KEYSTORE_PASSWORD:?}" "${ANDROID_KEY_ALIAS:?}"
+: "${ANDROID_KEYSTORE_FILE:?}" "${ANDROID_KEYSTORE_PASSWORD:?}" "${ANDROID_KEY_ALIAS:?}" "${ANDROID_KEY_PASSWORD:?}"
 
 cd "$(dirname "$0")/../android"
 ./gradlew :app:bundleRelease --no-daemon \
   -Pandroid.injected.signing.store.file="$ANDROID_KEYSTORE_FILE" \
   -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
   -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
-  -Pandroid.injected.signing.key.password="$ANDROID_KEYSTORE_PASSWORD"
+  -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
 
 # If Gradle ever stops honouring those properties, the build still succeeds,
 # signed with the debug key. Fail here instead of at Google Play.

@@ -47,14 +47,15 @@ jobs:
 
       - name: Prepare upload key
         env:
-          ANDROID_UPLOAD_KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
-        run: echo -n "$ANDROID_UPLOAD_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: echo -n "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
 
       - name: Build signed bundle
         env:
           ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/upload.jks
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: upload
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: bash scripts/build-android-bundle.sh
 
       # Google Play's API can't create an app, so the first bundle has to be
@@ -73,11 +74,11 @@ jobs:
       # With validate_only, Google Play checks the same upload and discards it.
       - name: Upload to Google Play
         env:
-          GOOGLE_PLAY_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_KEY }}
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           FASTLANE_OPT_OUT_USAGE: 1
           FASTLANE_SKIP_UPDATE_CHECK: 1
         run: |
-          echo -n "$GOOGLE_PLAY_SERVICE_ACCOUNT_KEY" > "$RUNNER_TEMP/google-play.json"
+          echo -n "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/google-play.json"
           fastlane supply \
             --package_name app.coursebell \
             --aab android/app/build/outputs/bundle/release/app-release.aab \

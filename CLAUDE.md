@@ -105,7 +105,6 @@ Android bundles are signed with an upload key; Google Play holds the app signing
 key (Play App Signing). `scripts/build-android-bundle.sh` passes the key to
 Gradle, because `android/` is regenerated on every build, and fails if the bundle
 comes out signed with anything else. CI runs the same script with a throwaway
-key. The required secrets are `ANDROID_UPLOAD_KEYSTORE` (base64 of the keystore,
-key alias `upload`), `ANDROID_UPLOAD_KEYSTORE_PASSWORD` (also the key's
-password), and `GOOGLE_PLAY_SERVICE_ACCOUNT_KEY` (the service account's JSON, as
-is).
+key. The required secrets have the same names as in BibleMarker and Trash Day
+Rush: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
+`ANDROID_KEY_PASSWORD`, and `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`.

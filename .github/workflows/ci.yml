@@ -45,6 +45,7 @@ jobs:
           ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/throwaway.jks
           ANDROID_KEYSTORE_PASSWORD: throwaway
           ANDROID_KEY_ALIAS: upload
+          ANDROID_KEY_PASSWORD: throwaway
         run: |
           keytool -genkeypair -keystore "$ANDROID_KEYSTORE_FILE" -alias "$ANDROID_KEY_ALIAS" \
             -storepass:env ANDROID_KEYSTORE_PASSWORD -keyalg RSA -keysize 2048 -dname "CN=CourseBell CI"
