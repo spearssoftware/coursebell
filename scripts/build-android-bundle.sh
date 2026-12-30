@@ -13,7 +13,10 @@ set -euo pipefail
 : "${ANDROID_KEYSTORE_FILE:?}" "${ANDROID_KEYSTORE_PASSWORD:?}" "${ANDROID_KEY_ALIAS:?}" "${ANDROID_KEY_PASSWORD:?}"
 
 cd "$(dirname "$0")/../android"
+# The template's 2 GB heap and 512 MB metaspace are not quite enough: a build
+# that runs out can hang until the job times out instead of failing.
 ./gradlew :app:bundleRelease --no-daemon \
+  -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" \
   -Pandroid.injected.signing.store.file="$ANDROID_KEYSTORE_FILE" \
   -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
   -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
