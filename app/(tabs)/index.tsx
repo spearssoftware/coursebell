@@ -7,6 +7,7 @@ import { useScheduleStore } from '../../src/store/schedule-store';
 import { useSettingsStore } from '../../src/store/settings-store';
 import { CountdownTimer } from '../../src/components/CountdownTimer';
 import { computeBellTimes, requestNotificationPermissions } from '../../src/lib/bell-engine';
+import { canScheduleExactAlarms, openExactAlarmSettings } from '../../modules/exact-alarms';
 import { PeriodRow } from '../../src/components/PeriodRow';
 import { EmptyState } from '../../src/components/EmptyState';
 import { useReviewPrompt } from '../../src/review-prompt';
@@ -41,23 +42,24 @@ export default function TodayScreen() {
   const toggleMuteToday = useSettingsStore((s) => s.toggleMuteToday);
   const muted = !notificationsEnabled || isMutedToday;
   const [now, setNow] = useState(getCurrentTime);
-  const [osPermissionDenied, setOsPermissionDenied] = useState(false);
+  const [banner, setBanner] = useState<'blocked' | 'exactAlarms' | null>(null);
 
   useEffect(() => {
     const interval = setInterval(() => setNow(getCurrentTime()), 1000);
     return () => clearInterval(interval);
   }, []);
 
-  // Re-checked on foreground too: returning from iOS Settings doesn't refocus the tab.
+  // Re-checked on foreground too: returning from Settings doesn't refocus the tab.
   useFocusEffect(
     useCallback(() => {
       if (!notificationsEnabled) {
-        setOsPermissionDenied(false);
+        setBanner(null);
         return;
       }
       const check = () =>
         Notifications.getPermissionsAsync().then(({ status }) => {
-          setOsPermissionDenied(status !== 'granted');
+          if (status !== 'granted') setBanner('blocked');
+          else setBanner(canScheduleExactAlarms() ? null : 'exactAlarms');
         });
       check();
       const sub = AppState.addEventListener('change', (state) => {
@@ -113,15 +115,21 @@ export default function TodayScreen() {
         <Text style={styles.date}>{dateStr}</Text>
       </View>
 
-      {osPermissionDenied && (
+      {banner && (
         <TouchableOpacity
           style={styles.permissionBanner}
-          onPress={handlePermissionBannerPress}
+          onPress={banner === 'blocked' ? handlePermissionBannerPress : openExactAlarmSettings}
           activeOpacity={0.8}
         >
-          <Ionicons name="warning-outline" size={16} color={colors.white} />
+          <Ionicons
+            name={banner === 'blocked' ? 'warning-outline' : 'time-outline'}
+            size={16}
+            color={colors.white}
+          />
           <Text style={styles.permissionBannerText}>
-            Notifications are blocked in device Settings — bells won't ring
+            {banner === 'blocked'
+              ? "Notifications are blocked in device Settings — bells won't ring"
+              : 'Bells can ring late — tap to allow Alarms & reminders'}
           </Text>
         </TouchableOpacity>
       )}
