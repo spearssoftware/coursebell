@@ -10,7 +10,7 @@ A mobile app that keeps students and teachers on track with customizable school 
 - **Mute today** — silence all bells for the day with one tap
 - **QR sharing** — generate a QR code or deep link to share your full schedule with others
 - **Copy days** — duplicate one day's periods to another to set up similar schedules quickly
-- **Onboarding** — guided first-launch flow that walks through setup and notification permissions
+- **Onboarding** — guided first-launch flow that walks through setup, notification permissions and, on Android, exact alarms
 
 ## Tech Stack
 
