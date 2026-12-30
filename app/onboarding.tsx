@@ -133,7 +133,11 @@ export default function OnboardingScreen() {
               <Ionicons name={item.icon} size={64} color={colors.primary} />
             </View>
             <Text style={styles.title}>{item.title}</Text>
-            <Text style={styles.description}>{item.description}</Text>
+            <Text style={styles.description}>
+              {item.action === 'exactAlarms' && exactAlarmsAllowed
+                ? 'Alarms & reminders is on, so your bells will ring on time.'
+                : item.description}
+            </Text>
           </View>
         )}
         horizontal

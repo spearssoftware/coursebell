@@ -13,3 +13,13 @@ android {
     versionName '1.0.0'
   }
 }
+
+// expo-notifications reaches the app as a prebuilt library, not a Gradle
+// project, so compile against the version that is installed.
+def notifications = new groovy.json.JsonSlurper()
+  .parse(new File(["node", "--print", "require.resolve('expo-notifications/package.json')"].execute(null, projectDir).text.trim(), "../expo-module.config.json"))
+  .android.publication
+
+dependencies {
+  compileOnly "${notifications.groupId}:${notifications.artifactId}:${notifications.version}"
+}

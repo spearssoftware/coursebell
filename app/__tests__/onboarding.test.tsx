@@ -130,6 +130,7 @@ describe('OnboardingScreen — exact alarms step', () => {
     ExactAlarms.canScheduleExactAlarms.mockReturnValue(true);
     await act(async () => listeners.forEach((cb) => cb('active')));
     expect(screen.queryByText('Allow Alarms & reminders')).toBeNull();
+    expect(screen.getByText(/Alarms & reminders is on/)).toBeTruthy();
   });
 
   it('skips the step while exact alarms are allowed', async () => {

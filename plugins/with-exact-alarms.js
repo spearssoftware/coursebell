@@ -6,8 +6,8 @@
 // SCHEDULE_EXACT_ALARM, not USE_EXACT_ALARM: Google Play allows USE_EXACT_ALARM
 // only for alarm, timer and calendar apps. SCHEDULE_EXACT_ALARM is granted by
 // default on Android 12 and 13, but from Android 14 a fresh install starts
-// without it, so the Today screen sends the teacher to its "Alarms & reminders"
-// switch (modules/exact-alarms).
+// without it, so onboarding and the Today screen send the teacher to its
+// "Alarms & reminders" switch (modules/exact-alarms).
 const { withAndroidManifest } = require('expo/config-plugins');
 
 const PERMISSIONS = [{ 'android:name': 'android.permission.SCHEDULE_EXACT_ALARM' }];

@@ -21,6 +21,18 @@ describe('exact-alarms', () => {
     await expect(openExactAlarmSettings()).resolves.toBeUndefined();
   });
 
+  it("falls back to the main settings screen when the app's own won't open", async () => {
+    const { openExactAlarmSettings } = load({
+      openExactAlarmSettings: () => Promise.reject(new Error('no activity')),
+    });
+    const { Linking } = require('react-native');
+    const sendIntent = jest.spyOn(Linking, 'sendIntent').mockResolvedValue(undefined);
+
+    await openExactAlarmSettings();
+
+    expect(sendIntent).toHaveBeenCalledWith('android.settings.SETTINGS');
+  });
+
   it('reports what Android says', () => {
     expect(load({ canScheduleExactAlarms: () => false }).canScheduleExactAlarms()).toBe(false);
     expect(load({ canScheduleExactAlarms: () => true }).canScheduleExactAlarms()).toBe(true);
