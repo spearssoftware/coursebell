@@ -1,0 +1,206 @@
+import { AppState } from 'react-native';
+import { act, render } from '@testing-library/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
+import * as StoreReview from 'expo-store-review';
+import { REVIEW_PROMPT_KEY, SETTLE_MS, isAfterSchool } from '../review-prompt';
+import { useScheduleStore } from '../store/schedule-store';
+import { useSettingsStore } from '../store/settings-store';
+import type { Period } from '../types';
+import TodayScreen from '../../app/(tabs)/index';
+
+jest.mock('expo-router', () => ({
+  useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
+}));
+
+const period = (startTime: string, endTime: string, over: Partial<Period> = {}): Period => ({
+  id: startTime, label: startTime, startTime, endTime, sortOrder: 0,
+  bellAtStart: true, bellAtEnd: true, bellBeforeEnd: false, ...over,
+});
+const SCHOOL_DAY = [period('08:00', '08:50'), period('14:00', '14:50')];
+// Monday.
+const at = (h: number, m: number, dayOffset = 0) => new Date(2026, 1, 16 + dayOffset, h, m);
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const requestReview = StoreReview.requestReview as jest.Mock;
+const getPermissions = Notifications.getPermissionsAsync as jest.Mock;
+
+let listeners: ((state: string) => void)[];
+const emitAppState = (state: string) => act(async () => [...listeners].forEach((l) => l(state)));
+const wait = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
+
+const save = (state: object) => AsyncStorage.setItem(REVIEW_PROMPT_KEY, JSON.stringify(state));
+const saved = async () => JSON.parse((await AsyncStorage.getItem(REVIEW_PROMPT_KEY)) ?? 'null');
+
+async function openToday(now: Date) {
+  jest.setSystemTime(now);
+  const view = render(<TodayScreen />);
+  await wait(SETTLE_MS + 100);
+  return view;
+}
+
+beforeEach(async () => {
+  jest.useFakeTimers();
+  jest.clearAllMocks();
+  await AsyncStorage.clear();
+  getPermissions.mockResolvedValue({ status: 'granted' });
+  listeners = [];
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
+    const l = listener as (state: string) => void;
+    listeners.push(l);
+    return { remove: () => { listeners = listeners.filter((x) => x !== l); } } as ReturnType<typeof AppState.addEventListener>;
+  });
+  useScheduleStore.setState({
+    isLoaded: true,
+    days: Array.from({ length: 7 }, (_, i) => ({ dayOfWeek: i, periods: i >= 1 && i <= 5 ? SCHOOL_DAY : [] })),
+  });
+  useSettingsStore.setState({ isLoaded: true, notificationsEnabled: true, mutedDate: null, warningMinutes: 2 });
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
+
+describe('review prompt on the Today screen', () => {
+  it('starts counting the first time bells are set up, without asking', async () => {
+    await openToday(at(15, 0));
+
+    expect(await saved()).toEqual({ bellsSince: at(15, 0).getTime(), lastAskedAt: null });
+    expect(requestReview).not.toHaveBeenCalled();
+  });
+
+  it('asks once after two weeks of bells, after school', async () => {
+    await save({ bellsSince: at(15, 0, -14).getTime(), lastAskedAt: null });
+
+    const view = await openToday(at(15, 0));
+    expect(requestReview).toHaveBeenCalledTimes(1);
+    expect((await saved()).lastAskedAt).toBeGreaterThanOrEqual(at(15, 0).getTime());
+
+    view.unmount();
+    await openToday(at(15, 0, 1));
+    expect(requestReview).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask a minute short of two weeks', async () => {
+    await save({ bellsSince: at(15, 1, -14).getTime(), lastAskedAt: null });
+    await openToday(at(15, 0));
+    expect(requestReview).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['before school', at(7, 30)],
+    ['during a period', at(8, 20)],
+    ['between periods', at(12, 0)],
+    ['as the last bell rings', at(14, 50)],
+    ['on a day off', at(15, 0, 5)],
+  ])('does not ask %s', async (_when, now) => {
+    await save({ bellsSince: at(8, 0, -30).getTime(), lastAskedAt: null });
+    await openToday(now);
+    expect(requestReview).not.toHaveBeenCalled();
+  });
+
+  it('asks when school ends while the app stays open', async () => {
+    await save({ bellsSince: at(8, 0, -30).getTime(), lastAskedAt: null });
+    await openToday(at(14, 49));
+    expect(requestReview).not.toHaveBeenCalled();
+
+    await wait(5 * 60 * 1000);
+    expect(requestReview).not.toHaveBeenCalled();
+    // Two waits: React only re-renders, and starts the settle timer, between them.
+    await wait(60 * 1000);
+    await wait(SETTLE_MS);
+    expect(requestReview).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask on a muted day', async () => {
+    await save({ bellsSince: at(8, 0, -30).getTime(), lastAskedAt: null });
+    useSettingsStore.setState({ mutedDate: '2026-02-16' });
+    await openToday(at(15, 0));
+    expect(requestReview).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['notifications are blocked', () => getPermissions.mockResolvedValue({ status: 'denied' })],
+    ['bells are turned off', () => useSettingsStore.setState({ notificationsEnabled: false })],
+    ['the schedule is empty', () => useScheduleStore.setState({ days: [] })],
+  ])('starts the two weeks over when %s', async (_why, breakBells) => {
+    await save({ bellsSince: at(8, 0, -30).getTime(), lastAskedAt: 5 });
+    breakBells();
+    await openToday(at(15, 0));
+    expect(requestReview).not.toHaveBeenCalled();
+    expect(await saved()).toEqual({ bellsSince: null, lastAskedAt: 5 });
+  });
+
+  it('asks again only after 180 days', async () => {
+    const bellsSince = at(8, 0, -300).getTime();
+    await save({ bellsSince, lastAskedAt: at(15, 0).getTime() - 179 * DAY_MS });
+    (await openToday(at(15, 0))).unmount();
+    expect(requestReview).not.toHaveBeenCalled();
+
+    await save({ bellsSince, lastAskedAt: at(15, 0).getTime() - 180 * DAY_MS });
+    await openToday(at(15, 0));
+    expect(requestReview).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask if the teacher leaves before the screen settles', async () => {
+    await save({ bellsSince: at(8, 0, -30).getTime(), lastAskedAt: null });
+    jest.setSystemTime(at(15, 0));
+    render(<TodayScreen />);
+    await wait(SETTLE_MS - 500);
+    await emitAppState('background');
+    await wait(SETTLE_MS);
+    expect(requestReview).not.toHaveBeenCalled();
+
+    await emitAppState('active');
+    await wait(SETTLE_MS);
+    expect(requestReview).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask in class after sleeping since yesterday afternoon', async () => {
+    await save({ bellsSince: at(8, 0, -30).getTime(), lastAskedAt: null });
+    jest.setSystemTime(at(15, 0));
+    render(<TodayScreen />);
+    await wait(500);
+    // Suspended with the timer pending; it comes due mid-class the next day.
+    jest.setSystemTime(at(8, 20, 1));
+    await wait(SETTLE_MS);
+    expect(requestReview).not.toHaveBeenCalled();
+  });
+
+  it('leaves the ask unspent where the store pop-up is unavailable', async () => {
+    await save({ bellsSince: at(8, 0, -30).getTime(), lastAskedAt: null });
+    (StoreReview.isAvailableAsync as jest.Mock).mockResolvedValueOnce(false);
+    await openToday(at(15, 0));
+    expect(requestReview).not.toHaveBeenCalled();
+    expect((await saved()).lastAskedAt).toBeNull();
+  });
+
+  it('survives a failed request and does not retry it', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await save({ bellsSince: at(8, 0, -30).getTime(), lastAskedAt: null });
+    requestReview.mockRejectedValueOnce(new Error('store'));
+    const view = await openToday(at(15, 0));
+    expect(warn).toHaveBeenCalledWith('Failed to ask for a store review', expect.any(Error));
+    view.unmount();
+    await openToday(at(15, 10));
+    expect(requestReview).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('isAfterSchool', () => {
+  it('uses the latest end, whatever order the periods are in', () => {
+    const periods = [period('14:00', '14:50'), period('08:00', '08:50')];
+    expect(isAfterSchool(periods, 2, at(9, 0))).toBe(false);
+    expect(isAfterSchool(periods, 2, at(14, 54))).toBe(false);
+    expect(isAfterSchool(periods, 2, at(14, 55))).toBe(true);
+  });
+
+  it('never counts a day with an AM/PM slip, since class may still be on', () => {
+    expect(isAfterSchool([period('13:00', '01:50')], 2, at(13, 30))).toBe(false);
+  });
+
+  it('needs a bell to have rung today', () => {
+    expect(isAfterSchool([period('08:00', '08:50', { bellAtStart: false, bellAtEnd: false })], 2, at(15, 0))).toBe(false);
+  });
+});

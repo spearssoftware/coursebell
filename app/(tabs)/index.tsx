@@ -9,6 +9,7 @@ import { CountdownTimer } from '../../src/components/CountdownTimer';
 import { computeBellTimes, requestNotificationPermissions } from '../../src/lib/bell-engine';
 import { PeriodRow } from '../../src/components/PeriodRow';
 import { EmptyState } from '../../src/components/EmptyState';
+import { useReviewPrompt } from '../../src/review-prompt';
 import { endsAfterStart, getCurrentTime, isTimeBefore, isTimeAfterOrEqual, formatTimeDisplay } from '../../src/lib/time-utils';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
 import type { Period } from '../../src/types';
@@ -32,6 +33,7 @@ function toHHMM(d: Date): string {
 }
 
 export default function TodayScreen() {
+  useReviewPrompt();
   const { days, isLoaded } = useScheduleStore();
   const warningMinutes = useSettingsStore((s) => s.warningMinutes);
   const notificationsEnabled = useSettingsStore((s) => s.notificationsEnabled);
