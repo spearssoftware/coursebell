@@ -1,0 +1,92 @@
+name: Release Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      validate_only:
+        description: 'Validate the bundle with Google Play instead of releasing it'
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'app-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-upload:
+    # A tag ships iOS as well. Until Google Play is set up, tags skip this job;
+    # set the repository variable ANDROID_RELEASE_ENABLED to true to turn it on.
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.ANDROID_RELEASE_ENABLED == 'true' }}
+    # Pinned: this image ships fastlane, and ubuntu-latest moves between images.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Expo prebuild
+        run: npx expo prebuild --platform android --clean
+
+      - name: Prepare upload key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: echo -n "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+
+      - name: Build signed bundle
+        env:
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/upload.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash scripts/build-android-bundle.sh
+
+      # Google Play's API can't create an app, so the first bundle has to be
+      # uploaded by hand in the Play Console. This is where it comes from.
+      - name: Save bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: CourseBell-android
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 7
+
+      # The release lands on the internal testing track as a draft: rolling it
+      # out to testers is a click in the Play Console. Google Play accepts only
+      # drafts from the API until the app has been published once.
+      # With validate_only, Google Play checks the same upload and discards it.
+      - name: Upload to Google Play
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          FASTLANE_OPT_OUT_USAGE: 1
+          FASTLANE_SKIP_UPDATE_CHECK: 1
+        run: |
+          echo -n "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/google-play.json"
+          fastlane supply \
+            --package_name app.coursebell \
+            --aab android/app/build/outputs/bundle/release/app-release.aab \
+            --track internal \
+            --release_status draft \
+            --json_key "$RUNNER_TEMP/google-play.json" \
+            --validate_only ${{ inputs.validate_only || false }} \
+            --skip_upload_metadata true \
+            --skip_upload_changelogs true \
+            --skip_upload_images true \
+            --skip_upload_screenshots true
