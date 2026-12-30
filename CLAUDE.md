@@ -68,7 +68,8 @@ gh release create app-vX.Y.Z --title "CourseBell vX.Y.Z" --generate-notes
 Before submitting the build for review, update What's New in
 `docs/app-store-listing.md` and re-check its claims against the release.
 
-The script bumps versions in `package.json` and `app.json`. Pushing the tag
+The script bumps versions in `package.json` and `app.json`, including Android's
+`versionCode` (1.2.3 becomes 10203). Pushing the tag
 triggers `.github/workflows/release.yml`, which builds on a macOS runner
 (`expo prebuild` + `xcodebuild` with automatic signing via the App Store Connect
 API key) and uploads to TestFlight with `altool`. `gh release create` adds a
@@ -82,6 +83,13 @@ the binary instead of accepting it:
 gh workflow run release.yml --ref main -f validate_only=true
 ```
 
+The same tag runs `.github/workflows/release-android.yml` once the repository
+variable `ANDROID_RELEASE_ENABLED` is `true`. It builds a signed bundle
+(`expo prebuild` + Gradle), keeps it as a workflow artifact, and uploads it with
+fastlane to Google Play's internal testing track as a draft, which is rolled out
+from the Play Console. It takes `validate_only` too. Like App Store Connect,
+Google Play refuses a version it already has, so bump before validating.
+
 ### Signing
 
 The app is owned by the **Spears Software LLC** team (`8699D47AJD`) in App Store
@@ -92,3 +100,11 @@ required secrets are `APP_STORE_CONNECT_API_KEY` (base64 of the `.p8`),
 `APP_STORE_CONNECT_KEY_ID` (the bare 10-character ID), and
 `APP_STORE_CONNECT_ISSUER_ID`. The key must belong to the same team that owns
 the app, or uploads fail with confusing errors about bundle IDs and profiles.
+
+Android bundles are signed with an upload key; Google Play holds the app signing
+key (Play App Signing). `scripts/build-android-bundle.sh` passes the key to
+Gradle, because `android/` is regenerated on every build, and fails if the bundle
+comes out signed with anything else. CI runs the same script with a throwaway
+key. The required secrets have the same names as in BibleMarker and Trash Day
+Rush: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
+`ANDROID_KEY_PASSWORD`, and `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`.

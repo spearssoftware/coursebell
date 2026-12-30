@@ -24,6 +24,7 @@
         "backgroundColor": "#0F766E"
       },
       "package": "app.coursebell",
+      "versionCode": 10105,
       "softwareKeyboardLayoutMode": "pan",
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
