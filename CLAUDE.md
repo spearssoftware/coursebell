@@ -29,9 +29,10 @@ changes go in `app.json` or a config plugin.
   app declares SCHEDULE_EXACT_ALARM, not USE_EXACT_ALARM (Google Play limits
   that one to alarm and calendar apps). Android 14+ starts a fresh install
   without it, so onboarding asks once and the Today screen shows a banner, both
-  opening the app's "Alarms & reminders" switch. Bells are rebooked on return from background, which picks
-  up the new setting. Switching it off again makes Android stop the app and
-  cancel its alarms, so no bell rings until CourseBell is next opened.
+  opening the app's "Alarms & reminders" switch. Bells are rebooked on return
+  from background, which picks up the new setting. Switching it off again makes
+  Android stop the app and cancel its alarms, so no bell rings until CourseBell
+  is next opened.
 
 ## Commands
 
