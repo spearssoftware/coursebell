@@ -27,7 +27,7 @@ class ExactAlarmsModule : Module() {
     // Opens this app's "Alarms & reminders" switch, or its app settings on a
     // device with no such screen. Only called from a tap, so an activity exists.
     AsyncFunction("openExactAlarmSettings") {
-      val activity = appContext.currentActivity ?: return@AsyncFunction
+      val activity = appContext.currentActivity ?: return@AsyncFunction null
       val packageUri = Uri.parse("package:${activity.packageName}")
       try {
         activity.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, packageUri))
