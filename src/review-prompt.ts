@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { useFocusEffect } from 'expo-router';
 import * as StoreReview from 'expo-store-review';
+import { canScheduleExactAlarms } from '../modules/exact-alarms';
 import { computeBellTimes } from './lib/bell-engine';
 import { endsAfterStart, isValidTime, toMinutes } from './lib/time-utils';
 import { useScheduleStore } from './store/schedule-store';
@@ -22,7 +23,7 @@ const MINUTES_AFTER_SCHOOL = 5;
 export const SETTLE_MS = 5000;
 
 interface ReviewPromptState {
-  /** When bells were first seen set up to ring, with no break noticed since. */
+  /** When bells were first seen set up to ring on time, with no break noticed since. */
   bellsSince: number | null;
   lastAskedAt: number | null;
 }
@@ -79,9 +80,10 @@ async function loadState(nowMs: number): Promise<ReviewPromptState> {
   return state;
 }
 
-async function bellsCanRing(now: Date): Promise<boolean> {
+async function bellsRingOnTime(now: Date): Promise<boolean> {
   const { notificationsEnabled, warningMinutes } = useSettingsStore.getState();
-  if (!notificationsEnabled) return false;
+  // Without exact alarms Android rings bells late, which earns no rating.
+  if (!notificationsEnabled || !canScheduleExactAlarms()) return false;
   // Any day of the week: a once-a-week class has no bells left in the booked
   // window right after it ends.
   if (!useScheduleStore.getState().days.some((d) => ringsBells(d.periods, warningMinutes, now))) return false;
@@ -90,10 +92,10 @@ async function bellsCanRing(now: Date): Promise<boolean> {
 
 /** Keeps the run of working bells up to date and says whether to ask now. */
 export async function shouldAskForReview(now: Date = new Date()): Promise<boolean> {
-  const canRing = await bellsCanRing(now);
+  const onTime = await bellsRingOnTime(now);
   const nowMs = now.getTime();
   const state = await loadState(nowMs);
-  if (!canRing) {
+  if (!onTime) {
     if (state.bellsSince !== null) await saveState({ ...state, bellsSince: null });
     return false;
   }

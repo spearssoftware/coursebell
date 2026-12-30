@@ -7,7 +7,13 @@ import { REVIEW_PROMPT_KEY, SETTLE_MS, isAfterSchool } from '../review-prompt';
 import { useScheduleStore } from '../store/schedule-store';
 import { useSettingsStore } from '../store/settings-store';
 import type { Period } from '../types';
+import { canScheduleExactAlarms } from '../../modules/exact-alarms';
 import TodayScreen from '../../app/(tabs)/index';
+
+jest.mock('../../modules/exact-alarms', () => ({
+  canScheduleExactAlarms: jest.fn(() => true),
+  openExactAlarmSettings: jest.fn(),
+}));
 
 let mockFocused = true;
 jest.mock('expo-router', () => ({
@@ -46,6 +52,7 @@ beforeEach(async () => {
   jest.clearAllMocks();
   await AsyncStorage.clear();
   getPermissions.mockResolvedValue({ status: 'granted' });
+  (canScheduleExactAlarms as jest.Mock).mockReturnValue(true);
   listeners = [];
   mockFocused = true;
   AppState.currentState = 'active';
@@ -136,6 +143,7 @@ describe('review prompt on the Today screen', () => {
 
   it.each([
     ['notifications are blocked', () => getPermissions.mockResolvedValue({ status: 'denied' })],
+    ['Android can ring bells late', () => (canScheduleExactAlarms as jest.Mock).mockReturnValue(false)],
     ['bells are turned off', () => useSettingsStore.setState({ notificationsEnabled: false })],
     ['the schedule is empty', () => useScheduleStore.setState({ days: [] })],
   ])('starts the two weeks over when %s', async (_why, breakBells) => {
