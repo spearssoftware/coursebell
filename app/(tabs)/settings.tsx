@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert, Linking } from 'react-native';
 import Constants from 'expo-constants';
 import { useAudioPlayer } from 'expo-audio';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,6 +24,8 @@ const SOUND_ASSETS: Record<BellSound, ReturnType<typeof require>> = {
   'whistle': require('../../assets/sounds/whistle.wav'),
   'eight-bit': require('../../assets/sounds/eight_bit.wav'),
 };
+
+const PRIVACY_POLICY_URL = 'https://coursebell.app/privacy/';
 
 const BELL_SOUNDS = BELL_SOUND_IDS.map((id) => ({ id, label: BELL_SOUND_LABELS[id] }));
 
@@ -97,6 +99,12 @@ export default function SettingsScreen() {
       }
     }
     setNotificationsEnabled(value);
+  };
+
+  const handleOpenPrivacyPolicy = () => {
+    Linking.openURL(PRIVACY_POLICY_URL).catch(() =>
+      Alert.alert('Could Not Open Link', `Read the privacy policy at ${PRIVACY_POLICY_URL}`),
+    );
   };
 
   return (
@@ -238,6 +246,15 @@ export default function SettingsScreen() {
             <Text style={styles.rowLabel}>CourseBell</Text>
             <Text style={styles.versionText}>v{Constants.expoConfig?.version ?? '—'}</Text>
           </View>
+          <TouchableOpacity
+            style={[styles.row, styles.rowDivider]}
+            onPress={handleOpenPrivacyPolicy}
+            activeOpacity={0.6}
+            accessibilityRole="link"
+          >
+            <Text style={styles.rowLabel}>Privacy Policy</Text>
+            <Ionicons name="open-outline" size={16} color={colors.textTertiary} />
+          </TouchableOpacity>
         </View>
       </View>
     </ScrollView>
@@ -281,6 +298,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.md,
+  },
+  rowDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
   },
   rowContent: {
     flexDirection: 'row',

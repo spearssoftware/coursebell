@@ -1,3 +1,4 @@
+import { Linking } from 'react-native';
 import { render, screen, fireEvent } from '@testing-library/react-native';
 import { useAudioPlayer } from 'expo-audio';
 import { useSettingsStore } from '../../../src/store/settings-store';
@@ -31,6 +32,18 @@ describe('SettingsScreen', () => {
     render(<SettingsScreen />);
 
     expect(screen.getByText('Bell Notifications')).toBeTruthy();
+  });
+
+  it('opens the privacy policy', () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+
+    render(<SettingsScreen />);
+    fireEvent.press(screen.getByText('Privacy Policy'));
+
+    expect(openURL).toHaveBeenCalledWith(
+      'https://coursebell.app/privacy/',
+    );
+    openURL.mockRestore();
   });
 
   it('renders warning minutes control', () => {
