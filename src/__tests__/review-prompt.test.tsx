@@ -15,6 +15,10 @@ jest.mock('../../modules/exact-alarms', () => ({
   openExactAlarmSettings: jest.fn(),
 }));
 
+// The first test loads the whole Today screen, which can take over Jest's default
+// 5 seconds on a slow CI runner. A timeout there breaks later tests as well.
+jest.setTimeout(30_000);
+
 let mockFocused = true;
 jest.mock('expo-router', () => ({
   useFocusEffect: (effect: () => void) =>
