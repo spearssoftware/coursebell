@@ -37,6 +37,23 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Certificates before
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/vbefore" && "$RUNNER_TEMP/vbefore/bin/pip" -q install cryptography
+          curl -fsSL https://raw.githubusercontent.com/spearssoftware/apple-release/5535cc765ffd679270394e141cfd5ccbfdf065da/scripts/asc.py -o "$RUNNER_TEMP/asc.py"
+          cd "$RUNNER_TEMP" && "vbefore/bin/python" - <<'PY'
+          import asc, collections
+          certs = asc.Client.from_env(120).all("/v1/certificates", {"limit": 200})
+          print("CERTS before", dict(collections.Counter(c["attributes"]["certificateType"] for c in certs)), sorted(c["id"] for c in certs))
+          PY
+
+      - name: Unused version for the validation
+        run: sed -i '' 's/1\.1\.5/1.1.6/' app.json
+
       - name: Expo prebuild
         run: npx expo prebuild --platform ios --clean
 
@@ -144,7 +161,7 @@ jobs:
       # -authenticationKey flags and demands a signed-in Xcode account, which
       # a runner does not have.
       - name: Upload to TestFlight
-        if: ${{ !inputs.validate_only }}
+        if: false
         env:
           API_PRIVATE_KEYS_DIR: ${{ runner.temp }}/private_keys
         run: |
@@ -167,3 +184,19 @@ jobs:
             --file "$RUNNER_TEMP/export/CourseBell.ipa" \
             --apiKey ${{ secrets.APP_STORE_CONNECT_KEY_ID }} \
             --apiIssuer ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+
+      - name: Certificates after
+        if: always()
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/vafter" && "$RUNNER_TEMP/vafter/bin/pip" -q install cryptography
+          curl -fsSL https://raw.githubusercontent.com/spearssoftware/apple-release/5535cc765ffd679270394e141cfd5ccbfdf065da/scripts/asc.py -o "$RUNNER_TEMP/asc.py"
+          cd "$RUNNER_TEMP" && "vafter/bin/python" - <<'PY'
+          import asc, collections
+          certs = asc.Client.from_env(120).all("/v1/certificates", {"limit": 200})
+          print("CERTS after", dict(collections.Counter(c["attributes"]["certificateType"] for c in certs)), sorted(c["id"] for c in certs))
+          PY
+
