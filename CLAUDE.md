@@ -102,9 +102,14 @@ Google Play refuses a version it already has, so bump before validating.
 ### Signing
 
 The app is owned by the **Spears Software LLC** team (`8699D47AJD`) in App Store
-Connect; the workflow pins that ID. Signing is automatic — `-allowProvisioningUpdates`
-plus the API key lets Xcode provision the profile and use the team's cloud-managed
+Connect; the workflow pins that ID. The
+archive is built unsigned and only the export signs it, because signing the
+archive leaves a new Apple Development certificate on the account every run until
+Apple's limit blocks all builds. At the export, `-allowProvisioningUpdates` plus
+the API key lets Xcode provision the profile and use the team's cloud-managed
 distribution certificate, so no certificate or profile secrets are stored. The
+workflow puts the app's entitlements on the archive with an ad hoc signature and
+checks them in the exported app; an app extension would need its own added there. The
 required secrets are `APP_STORE_CONNECT_API_KEY` (base64 of the `.p8`),
 `APP_STORE_CONNECT_KEY_ID` (the bare 10-character ID), and
 `APP_STORE_CONNECT_ISSUER_ID`. The key must belong to the same team that owns
