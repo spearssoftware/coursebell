@@ -3,7 +3,8 @@
 Source of truth for the CourseBell product page (App Store ID `6759270803`,
 English (U.S.)). Edit here first, then paste into App Store Connect. Headings
 show Apple's character limits. Every claim must hold for the shipped app;
-privacy claims follow PRIVACY.md.
+privacy claims follow
+https://coursebell.app/privacy/.
 
 Promotional text can change any time and goes live immediately. Description,
 keywords, and What's New stay editable while a version is Waiting for Review

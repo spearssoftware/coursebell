@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert, Linking, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { useAudioPlayer } from 'expo-audio';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,6 +13,13 @@ import { SOUND_ASSETS } from '../../src/lib/sound-catalog';
 import { isProNow, isProOffered, LockBadge } from '../../src/components/ProLock';
 import { BELL_SOUND_CATEGORIES, BELL_SOUND_LABELS, DEFAULT_BELL_SOUNDS, isProSound } from '../../src/types';
 import type { BellSound, BellSounds } from '../../src/types';
+
+const PRIVACY_POLICY_URL = 'https://coursebell.app/privacy/';
+
+// A link, not the in-app rating pop-up: the stores may silently not show that
+// one, which would leave the row doing nothing.
+const APP_STORE_REVIEW_URL = 'https://apps.apple.com/app/id6759270803?action=write-review';
+const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=app.coursebell';
 
 function SoundPicker({
   selected,
@@ -124,6 +131,19 @@ export default function SettingsScreen() {
       }
     }
     setNotificationsEnabled(value);
+  };
+
+  const handleOpenPrivacyPolicy = () => {
+    Linking.openURL(PRIVACY_POLICY_URL).catch(() =>
+      Alert.alert('Could Not Open Link', `Read the privacy policy at ${PRIVACY_POLICY_URL}`),
+    );
+  };
+
+  const handleRate = () => {
+    const url = Platform.OS === 'android' ? PLAY_STORE_URL : APP_STORE_REVIEW_URL;
+    Linking.openURL(url).catch(() =>
+      Alert.alert('Could Not Open Link', `Rate CourseBell at ${url}`),
+    );
   };
 
   return (
@@ -294,7 +314,25 @@ export default function SettingsScreen() {
             <Text style={styles.versionText}>v{Constants.expoConfig?.version ?? '—'}</Text>
           </View>
           <TouchableOpacity
-            style={[styles.row, styles.rowBorderTop]}
+            style={[styles.row, styles.rowDivider]}
+            onPress={handleRate}
+            activeOpacity={0.6}
+            accessibilityRole="link"
+          >
+            <Text style={styles.rowLabel}>Rate CourseBell</Text>
+            <Ionicons name="open-outline" size={16} color={colors.textTertiary} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.row, styles.rowDivider]}
+            onPress={handleOpenPrivacyPolicy}
+            activeOpacity={0.6}
+            accessibilityRole="link"
+          >
+            <Text style={styles.rowLabel}>Privacy Policy</Text>
+            <Ionicons name="open-outline" size={16} color={colors.textTertiary} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.row, styles.rowDivider]}
             onPress={() => Alert.alert('Acknowledgements', HOLIDAYS_NOTICE)}
             activeOpacity={0.6}
           >
@@ -344,6 +382,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.md,
+  },
+  rowDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
   },
   rowContent: {
     flexDirection: 'row',

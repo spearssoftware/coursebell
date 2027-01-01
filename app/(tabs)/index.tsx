@@ -9,8 +9,10 @@ import { selectIsPro, useProStore } from '../../src/store/pro-store';
 import { resolveDay } from '../../src/lib/day-resolver';
 import { CountdownTimer } from '../../src/components/CountdownTimer';
 import { computeBellTimes, requestNotificationPermissions } from '../../src/lib/bell-engine';
+import { canScheduleExactAlarms, openExactAlarmSettings } from '../../modules/exact-alarms';
 import { PeriodRow } from '../../src/components/PeriodRow';
 import { EmptyState } from '../../src/components/EmptyState';
+import { useReviewPrompt } from '../../src/review-prompt';
 import { endsAfterStart, getCurrentTime, isTimeBefore, isTimeAfterOrEqual, formatTimeDisplay } from '../../src/lib/time-utils';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
 import type { Period } from '../../src/types';
@@ -34,6 +36,7 @@ function toHHMM(d: Date): string {
 }
 
 export default function TodayScreen() {
+  useReviewPrompt();
   const { days, dayTypes, weekdayChoices, overrides, isLoaded } = useScheduleStore();
   const isPro = useProStore(selectIsPro);
   const warningMinutes = useSettingsStore((s) => s.warningMinutes);
@@ -42,23 +45,24 @@ export default function TodayScreen() {
   const toggleMuteToday = useSettingsStore((s) => s.toggleMuteToday);
   const muted = !notificationsEnabled || isMutedToday;
   const [now, setNow] = useState(getCurrentTime);
-  const [osPermissionDenied, setOsPermissionDenied] = useState(false);
+  const [banner, setBanner] = useState<'blocked' | 'exactAlarms' | null>(null);
 
   useEffect(() => {
     const interval = setInterval(() => setNow(getCurrentTime()), 1000);
     return () => clearInterval(interval);
   }, []);
 
-  // Re-checked on foreground too: returning from iOS Settings doesn't refocus the tab.
+  // Re-checked on foreground too: returning from Settings doesn't refocus the tab.
   useFocusEffect(
     useCallback(() => {
       if (!notificationsEnabled) {
-        setOsPermissionDenied(false);
+        setBanner(null);
         return;
       }
       const check = () =>
         Notifications.getPermissionsAsync().then(({ status }) => {
-          setOsPermissionDenied(status !== 'granted');
+          if (status !== 'granted') setBanner('blocked');
+          else setBanner(canScheduleExactAlarms() ? null : 'exactAlarms');
         });
       check();
       const sub = AppState.addEventListener('change', (state) => {
@@ -124,15 +128,21 @@ export default function TodayScreen() {
         )}
       </View>
 
-      {osPermissionDenied && (
+      {banner && (
         <TouchableOpacity
           style={styles.permissionBanner}
-          onPress={handlePermissionBannerPress}
+          onPress={banner === 'blocked' ? handlePermissionBannerPress : openExactAlarmSettings}
           activeOpacity={0.8}
         >
-          <Ionicons name="warning-outline" size={16} color={colors.white} />
+          <Ionicons
+            name={banner === 'blocked' ? 'warning-outline' : 'time-outline'}
+            size={16}
+            color={colors.white}
+          />
           <Text style={styles.permissionBannerText}>
-            Notifications are blocked in device Settings — bells won't ring
+            {banner === 'blocked'
+              ? "Notifications are blocked in device Settings — bells won't ring"
+              : 'Bells can ring late — tap to allow Alarms & reminders'}
           </Text>
         </TouchableOpacity>
       )}

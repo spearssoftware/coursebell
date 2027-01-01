@@ -31,6 +31,14 @@ esac
 
 NEW_VERSION="${MAJOR}.${MINOR}.${PATCH}"
 
+# Google Play orders builds by an integer that must go up with every upload:
+# 1.2.3 becomes 10203, so minor and patch have two digits each.
+if [ "$MINOR" -gt 99 ] || [ "$PATCH" -gt 99 ]; then
+  echo "Error: $NEW_VERSION has no Android version code; minor and patch must stay below 100."
+  exit 1
+fi
+ANDROID_VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+
 echo "Bumping: $CURRENT_VERSION → $NEW_VERSION"
 
 node -e "
@@ -45,6 +53,7 @@ const fs = require('fs');
 const app = JSON.parse(fs.readFileSync('app.json', 'utf8'));
 app.expo.version = '${NEW_VERSION}';
 app.expo.ios.buildNumber = '${NEW_VERSION}';
+app.expo.android.versionCode = ${ANDROID_VERSION_CODE};
 fs.writeFileSync('app.json', JSON.stringify(app, null, 2) + '\n');
 "
 
@@ -54,7 +63,7 @@ git tag "app-v${NEW_VERSION}"
 
 echo ""
 echo "Created commit and tag app-v${NEW_VERSION}"
-echo "Run 'git push && git push origin app-v${NEW_VERSION}' to trigger the TestFlight build"
+echo "Run 'git push && git push origin app-v${NEW_VERSION}' to trigger the TestFlight and Google Play builds"
 echo ""
 echo "To create the GitHub Release after pushing:"
 echo "  gh release create app-v${NEW_VERSION} --title \"CourseBell v${NEW_VERSION}\" --generate-notes"

@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, within } from '@testing-library/react-native';
-import { Alert, Platform } from 'react-native';
+import { Alert, Linking, Platform } from 'react-native';
 import { useAudioPlayer } from 'expo-audio';
 import { useRouter } from 'expo-router';
 import { useSettingsStore } from '../../../src/store/settings-store';
@@ -39,6 +39,44 @@ describe('SettingsScreen', () => {
     render(<SettingsScreen />);
 
     expect(screen.getByText('Bell Notifications')).toBeTruthy();
+  });
+
+  it('opens the privacy policy', () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+
+    render(<SettingsScreen />);
+    fireEvent.press(screen.getByText('Privacy Policy'));
+
+    expect(openURL).toHaveBeenCalledWith(
+      'https://coursebell.app/privacy/',
+    );
+    openURL.mockRestore();
+  });
+
+  it('opens the App Store review page from Rate CourseBell', () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+
+    render(<SettingsScreen />);
+    fireEvent.press(screen.getByText('Rate CourseBell'));
+
+    expect(openURL).toHaveBeenCalledWith(
+      'https://apps.apple.com/app/id6759270803?action=write-review',
+    );
+    openURL.mockRestore();
+  });
+
+  it('opens the Play Store listing from Rate CourseBell on Android', () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'android');
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+
+    render(<SettingsScreen />);
+    fireEvent.press(screen.getByText('Rate CourseBell'));
+
+    expect(openURL).toHaveBeenCalledWith(
+      'https://play.google.com/store/apps/details?id=app.coursebell',
+    );
+    openURL.mockRestore();
+    os.restore();
   });
 
   it('renders warning minutes control', () => {

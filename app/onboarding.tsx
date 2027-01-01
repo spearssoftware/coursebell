@@ -1,5 +1,6 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import {
+  AppState,
   View,
   Text,
   StyleSheet,
@@ -13,6 +14,7 @@ import { useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { useSettingsStore } from '../src/store/settings-store';
 import { requestNotificationPermissions } from '../src/lib/bell-engine';
+import { canScheduleExactAlarms, openExactAlarmSettings } from '../modules/exact-alarms';
 import { colors, spacing, borderRadius, fontSize } from '../src/theme';
 
 const { width } = Dimensions.get('window');
@@ -21,7 +23,7 @@ interface OnboardingStep {
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
   description: string;
-  action?: 'notifications';
+  action?: 'notifications' | 'exactAlarms';
 }
 
 const STEPS: OnboardingStep[] = [
@@ -45,6 +47,13 @@ const STEPS: OnboardingStep[] = [
     action: 'notifications',
   },
   {
+    icon: 'alarm-outline',
+    title: 'Ring on the Minute',
+    description:
+      'Android needs one more setting so bells ring on time instead of minutes late. Turn on Alarms & reminders for CourseBell.',
+    action: 'exactAlarms',
+  },
+  {
     icon: 'qr-code-outline',
     title: "You're All Set!",
     description:
@@ -53,6 +62,11 @@ const STEPS: OnboardingStep[] = [
 ];
 
 export default function OnboardingScreen() {
+  // The exact-alarm step only shows on Android, and only while the setting is off.
+  const [exactAlarmsAllowed, setExactAlarmsAllowed] = useState(canScheduleExactAlarms);
+  const [steps] = useState(() =>
+    exactAlarmsAllowed ? STEPS.filter((s) => s.action !== 'exactAlarms') : STEPS,
+  );
   const [currentStep, setCurrentStep] = useState(0);
   const [notificationsRequested, setNotificationsRequested] = useState(false);
   const flatListRef = useRef<FlatList>(null);
@@ -60,13 +74,22 @@ export default function OnboardingScreen() {
   const router = useRouter();
   const completeOnboarding = useSettingsStore((s) => s.completeOnboarding);
 
+  // Checked again on return from Settings, so the button stays until the
+  // teacher has actually turned the switch on.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setExactAlarmsAllowed(canScheduleExactAlarms());
+    });
+    return () => sub.remove();
+  }, []);
+
   const goToStep = (step: number) => {
     setCurrentStep(step);
     flatListRef.current?.scrollToIndex({ index: step, animated: true });
   };
 
   const handleNext = async () => {
-    if (currentStep < STEPS.length - 1) {
+    if (currentStep < steps.length - 1) {
       goToStep(currentStep + 1);
     } else {
       // A second tap while the permission prompt is up would queue another one.
@@ -93,23 +116,28 @@ export default function OnboardingScreen() {
     setNotificationsRequested(true);
   };
 
-  const step = STEPS[currentStep];
-  const isLast = currentStep === STEPS.length - 1;
+  const step = steps[currentStep];
+  const isLast = currentStep === steps.length - 1;
   const showNotificationButton =
     step.action === 'notifications' && !notificationsRequested;
+  const showExactAlarmButton = step.action === 'exactAlarms' && !exactAlarmsAllowed;
 
   return (
     <View style={styles.container}>
       <FlatList
         ref={flatListRef}
-        data={STEPS}
+        data={steps}
         renderItem={({ item }) => (
           <View style={styles.stepContainer}>
             <View style={styles.iconCircle}>
               <Ionicons name={item.icon} size={64} color={colors.primary} />
             </View>
             <Text style={styles.title}>{item.title}</Text>
-            <Text style={styles.description}>{item.description}</Text>
+            <Text style={styles.description}>
+              {item.action === 'exactAlarms' && exactAlarmsAllowed
+                ? 'Alarms & reminders is on, so your bells will ring on time.'
+                : item.description}
+            </Text>
           </View>
         )}
         horizontal
@@ -121,7 +149,7 @@ export default function OnboardingScreen() {
 
       <View style={styles.footer}>
         <View style={styles.dots}>
-          {STEPS.map((_, i) => (
+          {steps.map((_, i) => (
             <View
               key={i}
               style={[styles.dot, i === currentStep && styles.dotActive]}
@@ -138,6 +166,19 @@ export default function OnboardingScreen() {
             <Ionicons name="notifications" size={20} color={colors.white} />
             <Text style={styles.notificationButtonText}>
               Enable Notifications
+            </Text>
+          </TouchableOpacity>
+        )}
+
+        {showExactAlarmButton && (
+          <TouchableOpacity
+            style={styles.notificationButton}
+            onPress={openExactAlarmSettings}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="alarm" size={20} color={colors.white} />
+            <Text style={styles.notificationButtonText}>
+              Allow Alarms & reminders
             </Text>
           </TouchableOpacity>
         )}
