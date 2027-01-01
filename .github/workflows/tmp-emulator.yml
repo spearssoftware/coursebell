@@ -1,0 +1,51 @@
+name: Temporary emulator check
+on:
+  push:
+    branches: [claude/project-thread-05kcx1]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci
+      - run: npx expo prebuild --platform android --clean
+      - run: cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --console=plain | tail -20
+      - run: $(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/aapt2 dump badging android/app/build/outputs/apk/release/app-release.apk | grep -i feature
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: android/app/build/outputs/apk/release/app-release.apk }
+  emulator:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 30, back: emulated, front: none }
+          - { api: 36, back: none, front: emulated }
+          - { api: 36, back: none, front: none }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - name: Boot
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          T=$ANDROID_HOME/cmdline-tools/latest/bin
+          I="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          yes | $T/sdkmanager --install "$I" emulator platform-tools > /dev/null
+          echo no | $T/avdmanager create avd -n t -k "$I" -d pixel_5
+          nohup $ANDROID_HOME/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back ${{ matrix.back }} -camera-front ${{ matrix.front }} > emu.log 2>&1 &
+          timeout 400 $ANDROID_HOME/platform-tools/adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done'
+      - run: PATH=$ANDROID_HOME/platform-tools:$PATH python3 .github/tmp-check.py
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "shots-${{ matrix.api }}-${{ matrix.back }}-${{ matrix.front }}", path: shots }
