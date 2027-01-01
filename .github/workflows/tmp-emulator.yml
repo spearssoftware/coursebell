@@ -4,8 +4,14 @@ on:
     branches: [claude/project-thread-05kcx1]
 permissions:
   contents: read
+  actions: read
+env:
+  ANDROID_AVD_HOME: /home/runner/avd
+  # Set to reuse an earlier run's build while fixing the check itself.
+  APK_RUN: "53216341273"
 jobs:
   build:
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -22,6 +28,7 @@ jobs:
         with: { name: apk, path: android/app/build/outputs/apk/release/app-release.apk }
   emulator:
     needs: build
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -34,17 +41,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: apk }
+        with: { name: apk, run-id: "${{ env.APK_RUN || github.run_id }}", github-token: "${{ github.token }}" }
       - name: Boot
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo chmod 666 /dev/kvm; mkdir -p $ANDROID_AVD_HOME
           T=$ANDROID_HOME/cmdline-tools/latest/bin
           I="system-images;android-${{ matrix.api }};google_apis;x86_64"
           yes | $T/sdkmanager --install "$I" emulator platform-tools > /dev/null
           echo no | $T/avdmanager create avd -n t -k "$I" -d pixel_5
           nohup $ANDROID_HOME/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back ${{ matrix.back }} -camera-front ${{ matrix.front }} > emu.log 2>&1 &
-          timeout 400 $ANDROID_HOME/platform-tools/adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done'
+          sleep 8; kill -0 $! || { cat emu.log; exit 1; }
+          timeout 240 $ANDROID_HOME/platform-tools/adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || { tail -40 emu.log; exit 1; }
       - run: PATH=$ANDROID_HOME/platform-tools:$PATH python3 .github/tmp-check.py
       - if: always()
         uses: actions/upload-artifact@v4
