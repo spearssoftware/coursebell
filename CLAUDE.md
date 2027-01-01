@@ -47,8 +47,8 @@ npm run start         # start Expo dev server
 ## Releases
 
 Merging a version bump to `main` ships it. `main` is protected, so the bump lands
-through a pull request; when it merges, `.github/workflows/release.yml` runs the
-type check and tests, builds on a macOS runner (`expo prebuild` + `xcodebuild`
+through a pull request; when it merges, `.github/workflows/release.yml` runs all
+of `ci.yml` (so a failing Android build also stops the iOS release), builds on a macOS runner (`expo prebuild` + `xcodebuild`
 with automatic signing via the App Store Connect API key), uploads to TestFlight
 with `altool`, then tags the merge commit `app-vX.Y.Z` and creates the GitHub
 Release with generated notes. Iterate locally with `npm run ios`; the TestFlight
@@ -71,8 +71,8 @@ upload. The version in `app.json`, its `buildNumber`, and `package.json` must
 match or the run fails. A push to `main` that changes `app.json` or the workflow
 runs the release, which skips when `app-vX.Y.Z` already exists.
 
-If a run fails before the upload, or shows as cancelled, dispatch it on `main`.
-It builds whatever `main` points to now and skips if the version is already
+If a run fails before the upload, or shows as cancelled, dispatch it on `main`
+(for a run started by a tag you pushed, re-run its failed jobs instead). It builds whatever `main` points to now and skips if the version is already
 tagged:
 
 ```bash
