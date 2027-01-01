@@ -10,7 +10,7 @@ Expo + React Native app for scheduling school bell notifications.
 - `src/store/` — Zustand stores (`schedule-store.ts`, `settings-store.ts`)
 - `src/types.ts` — shared types
 - `src/theme.ts` — colors, spacing, typography
-- `plugins/` — Expo config plugins (`with-scene-lifecycle` and `with-legacy-ios-sounds` for iOS, `with-exact-alarms` for Android)
+- `plugins/` — Expo config plugins (`with-scene-lifecycle` and `with-legacy-ios-sounds` for iOS, `with-exact-alarms` and `with-optional-hardware` for Android)
 - `modules/` — local Expo native modules (`exact-alarms`, Android only)
 - `__mocks__/` — Jest manual mocks for native modules
 
@@ -33,6 +33,20 @@ changes go in `app.json` or a config plugin.
   the pending bells (`ExactAlarmsAllowedReceiver`). Switching it off again makes
   Android stop the app and cancel its alarms, so no bell rings until CourseBell
   is opened or its background refresh runs.
+- Google Play hides an app from devices that lack hardware it requires, and a
+  permission can imply a requirement (CAMERA implies a rear camera).
+  `with-optional-hardware` opts out; add to it when a new permission or manifest
+  setting would rule out Chromebooks.
+
+## Shared schedule links
+
+Links are `https://coursebell.app/import/#data=…`. The part after `#` never
+reaches the web server; `app/+native-intent.ts` turns it into the import
+screen's query. The app opens them directly (`associatedDomains` and
+`intentFilters` in `app.json`) because coursebell-site serves
+`/.well-known/apple-app-site-association` and `assetlinks.json`. Otherwise the
+site's import page opens the app through `coursebell://import?data=…`, which has
+to keep working: links from 1.1.6 and earlier use it too.
 
 ## Commands
 

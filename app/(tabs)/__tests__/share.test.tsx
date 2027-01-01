@@ -1,0 +1,97 @@
+import { Alert, Share } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { useScheduleStore } from '../../../src/store/schedule-store';
+import { redirectSystemPath } from '../../+native-intent';
+import ImportScreen from '../../import';
+import ShareScreen from '../share';
+
+jest.mock('expo-camera', () => ({
+  CameraView: 'CameraView',
+  useCameraPermissions: () => [{ granted: true }, jest.fn()],
+}));
+
+// expo-router's own URL parsing, which the mock in __mocks__ replaces.
+const { extractExpoPathFromURL } = jest.requireActual('expo-router/build/fork/extractPathFromURL');
+const { parseUrlUsingCustomBase } = jest.requireActual('expo-router/build/utils/url');
+const routed = (url: string): URL =>
+  parseUrlUsingCustomBase(extractExpoPathFromURL([], redirectSystemPath({ path: url, initial: true })));
+
+const initialSchedule = useScheduleStore.getState();
+
+beforeEach(() => {
+  const days = initialSchedule.days.map((d) =>
+    d.dayOfWeek === 1
+      ? {
+          ...d,
+          periods: [
+            // "Gé" puts a "+" in the base64, which a URL can turn into a space.
+            { id: 'p', label: 'Génie', startTime: '08:00', endTime: '08:50', sortOrder: 0, bellAtStart: true, bellAtEnd: true, bellBeforeEnd: false },
+          ],
+        }
+      : d,
+  );
+  useScheduleStore.setState({ days });
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  useScheduleStore.setState(initialSchedule, true);
+});
+
+async function shareLink(): Promise<string> {
+  const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });
+  render(<ShareScreen />);
+  await act(async () => fireEvent.press(screen.getByText('Share Link')));
+  return (share.mock.calls[0][0] as { message: string }).message;
+}
+
+describe('Share Link', () => {
+  it('shares a web link that keeps the schedule out of what a browser sends', async () => {
+    const url = new URL(await shareLink());
+
+    expect(url.origin + url.pathname).toBe('https://coursebell.app/import/');
+    expect(url.search).toBe('');
+    expect(url.hash).toContain('%2B');
+  });
+
+  it('shares a link the import screen can read', async () => {
+    const url = routed(await shareLink());
+    expect(url.pathname).toBe('/import');
+
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    jest.mocked(useLocalSearchParams).mockReturnValue(Object.fromEntries(url.searchParams));
+    act(() => useScheduleStore.setState({ days: initialSchedule.days }));
+    render(<ImportScreen />);
+    const buttons = alert.mock.calls[0][2]!;
+    await act(async () => buttons.find((b) => b.text === 'Import')!.onPress!());
+
+    expect(useScheduleStore.getState().days[1].periods[0].label).toBe('Génie');
+  });
+});
+
+describe('redirectSystemPath', () => {
+  it.each(['coursebell://import?data=abc', 'https://coursebell.app/import/', 'https://example.com/import/#data=abc', '/'])(
+    'leaves %s alone',
+    (path) => expect(redirectSystemPath({ path, initial: false })).toBe(path),
+  );
+});
+
+describe('Import tab', () => {
+  const camera = () => screen.UNSAFE_getByType('CameraView' as unknown as React.ComponentType<Record<string, unknown>>);
+
+  it('falls back to the front camera, then to asking for a link', () => {
+    render(<ShareScreen />);
+    fireEvent.press(screen.getByText('Import'));
+    expect(camera().props.facing).toBe('back');
+
+    act(() => (camera().props.onMountError as () => void)());
+    expect(camera().props.facing).toBe('front');
+
+    act(() => (camera().props.onMountError as () => void)());
+    expect(screen.getByText('Camera unavailable')).toBeTruthy();
+
+    fireEvent.press(screen.getByText('Import'));
+    expect(camera().props.facing).toBe('back');
+  });
+});

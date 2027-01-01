@@ -25,6 +25,8 @@ export default function ShareScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   const scanLock = useRef(false);
+  // Chromebooks often have only a front camera, and some devices have none.
+  const [camera, setCamera] = useState<'back' | 'front' | 'none'>('back');
 
   const hasPeriods = days.some((d) => d.periods.length > 0);
   const qrData = hasPeriods ? encodeSchedule(days, warningMinutes) : '';
@@ -65,7 +67,9 @@ export default function ShareScreen() {
 
   const handleShareLink = async () => {
     const encoded = encodeURIComponent(btoa(qrData));
-    const url = `coursebell://import?data=${encoded}`;
+    // A web link, because Android messaging apps don't make coursebell:// links
+    // tappable. app/+native-intent.ts explains why the data follows a "#".
+    const url = `https://coursebell.app/import/#data=${encoded}`;
     try {
       await Share.share({ message: url });
     } catch {
@@ -88,6 +92,7 @@ export default function ShareScreen() {
           style={[styles.tab, activeTab === 'import' && styles.activeTab]}
           onPress={() => {
             setActiveTab('import');
+            setCamera('back');
             scanLock.current = false;
             setScanned(false);
           }}
@@ -122,7 +127,15 @@ export default function ShareScreen() {
         </ScrollView>
       ) : (
         <View style={styles.importContent}>
-          {!permission?.granted ? (
+          {camera === 'none' ? (
+            <View style={styles.permissionContainer}>
+              <EmptyState
+                icon="camera-outline"
+                title="Camera unavailable"
+                subtitle="To import a schedule without a camera, ask for its Share Link and open it on this device"
+              />
+            </View>
+          ) : !permission?.granted ? (
             <View style={styles.permissionContainer}>
               <EmptyState
                 icon="camera-outline"
@@ -137,6 +150,8 @@ export default function ShareScreen() {
             <View style={styles.cameraContainer}>
               <CameraView
                 style={styles.camera}
+                facing={camera}
+                onMountError={() => setCamera(camera === 'back' ? 'front' : 'none')}
                 barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
                 onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
               />

@@ -10,6 +10,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "app.coursebell",
+      "associatedDomains": ["applinks:coursebell.app"],
       "buildNumber": "1.1.6",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -26,6 +27,20 @@
       "package": "app.coursebell",
       "versionCode": 10106,
       "softwareKeyboardLayoutMode": "pan",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "coursebell.app",
+              "pathPrefix": "/import/"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -80,7 +95,8 @@
       "expo-background-task",
       "./plugins/with-scene-lifecycle",
       "./plugins/with-legacy-ios-sounds",
-      "./plugins/with-exact-alarms"
+      "./plugins/with-exact-alarms",
+      "./plugins/with-optional-hardware"
     ]
   }
 }
