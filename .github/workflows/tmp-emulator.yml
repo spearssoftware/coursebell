@@ -8,10 +8,9 @@ permissions:
 env:
   ANDROID_AVD_HOME: /home/runner/avd
   # Set to reuse an earlier run's build while fixing the check itself.
-  APK_RUN: "53216341273"
+  APK_RUN: ""
 jobs:
   build:
-    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
