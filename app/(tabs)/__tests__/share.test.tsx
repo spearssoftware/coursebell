@@ -1,4 +1,4 @@
-import { Alert, Share } from 'react-native';
+import { Alert, Platform, Share } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useScheduleStore } from '../../../src/store/schedule-store';
@@ -57,6 +57,7 @@ describe('Share Link', () => {
 
   it.each([
     ['opened by the app', (link: string) => link],
+    ['a service added a query', (link: string) => link.replace('/#', '/?utm_source=x#')],
     ['handed over by the web page', (link: string) => link.replace('https://coursebell.app/import/#', 'coursebell://import?')],
   ])('shares a link the import screen can read when %s', async (_, open) => {
     const url = routed(open(await shareLink()));
@@ -84,6 +85,7 @@ describe('Import tab', () => {
   const camera = () => screen.UNSAFE_getByType('CameraView' as unknown as React.ComponentType<Record<string, unknown>>);
 
   it('falls back to the front camera, then to asking for a link', () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
     render(<ShareScreen />);
     fireEvent.press(screen.getByText('Import'));
     expect(camera().props.facing).toBe('back');
@@ -95,6 +97,13 @@ describe('Import tab', () => {
     expect(screen.getByText('Camera unavailable')).toBeTruthy();
 
     fireEvent.press(screen.getByText('Import'));
+    expect(camera().props.facing).toBe('back');
+  });
+
+  it('stays on the rear camera on iOS, which restarts it by itself', () => {
+    render(<ShareScreen />);
+    fireEvent.press(screen.getByText('Import'));
+    act(() => (camera().props.onMountError as () => void)());
     expect(camera().props.facing).toBe('back');
   });
 });

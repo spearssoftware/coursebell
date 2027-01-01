@@ -35,7 +35,7 @@
             {
               "scheme": "https",
               "host": "coursebell.app",
-              "pathPrefix": "/import/"
+              "path": "/import/"
             }
           ],
           "category": ["BROWSABLE", "DEFAULT"]

@@ -5,6 +5,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   Alert,
+  Platform,
   ScrollView,
   Share,
 } from 'react-native';
@@ -151,7 +152,10 @@ export default function ShareScreen() {
               <CameraView
                 style={styles.camera}
                 facing={camera}
-                onMountError={() => setCamera(camera === 'back' ? 'front' : 'none')}
+                onMountError={() => {
+                  // iOS also reports a camera it has already restarted.
+                  if (Platform.OS === 'android') setCamera(camera === 'back' ? 'front' : 'none');
+                }}
                 barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
                 onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
               />
