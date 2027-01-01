@@ -35,7 +35,8 @@ export async function refreshBellsFromStorage(): Promise<void> {
   await scheduleBellNotifications({ days, warningMinutes, notificationsEnabled, bellSounds, mutedDate });
 }
 
-// Must run at module load so the task exists when iOS launches the app for it.
+// Must run at module load so the task exists when the OS launches the app for
+// it. index.js imports this file first, since Android launches it with no UI.
 // scheduleBellNotifications logs and swallows its own failures.
 TaskManager.defineTask(BELL_REFRESH_TASK, async () => {
   await refreshBellsFromStorage();

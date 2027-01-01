@@ -1,9 +1,19 @@
-import { render, screen } from '@testing-library/react-native';
+import { AppState, Linking, Platform } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useScheduleStore } from '../../../src/store/schedule-store';
 import { useSettingsStore } from '../../../src/store/settings-store';
 import type { DaySchedule, Period } from '../../../src/types';
 
 import TodayScreen from '../index';
+
+jest.mock('../../../modules/exact-alarms', () => ({
+  canScheduleExactAlarms: jest.fn(),
+  openExactAlarmSettings: jest.fn(),
+}));
+const ExactAlarms = jest.requireMock('../../../modules/exact-alarms') as {
+  canScheduleExactAlarms: jest.Mock;
+  openExactAlarmSettings: jest.Mock;
+};
 
 const mondayPeriods: Period[] = [
   { id: 'p-1', label: 'Period 1', startTime: '08:00', endTime: '08:50', sortOrder: 0, bellAtStart: true, bellAtEnd: true, bellBeforeEnd: true },
@@ -22,6 +32,8 @@ function setStoreForDay(dayOfWeek: number, periods: Period[]) {
 
 beforeEach(() => {
   jest.useFakeTimers();
+  jest.clearAllMocks();
+  ExactAlarms.canScheduleExactAlarms.mockReturnValue(true);
   useSettingsStore.setState({ warningMinutes: 2, mutedDate: null, isLoaded: true });
 });
 
@@ -161,5 +173,120 @@ describe('TodayScreen', () => {
     // Banner content checked after async permission check resolves
     // (tested via the warning icon text in the mock)
     expect(screen.queryByText('Mute Today')).toBeTruthy(); // screen renders
+  });
+});
+
+describe('TodayScreen — blocked notifications banner', () => {
+  const Notifications = require('expo-notifications');
+  const mockGetPerms = Notifications.getPermissionsAsync as jest.Mock;
+  const mockRequestPerms = Notifications.requestPermissionsAsync as jest.Mock;
+
+  async function tapBanner(os: 'ios' | 'android', canAskAgain: boolean) {
+    jest.replaceProperty(Platform, 'OS', os);
+    jest.setSystemTime(new Date(2026, 1, 16, 7, 30, 0));
+    setStoreForDay(1, mondayPeriods);
+    useSettingsStore.setState({ notificationsEnabled: true, isLoaded: true });
+    mockGetPerms.mockResolvedValue({ status: 'denied', canAskAgain });
+    mockRequestPerms.mockResolvedValue({ status: 'denied', canAskAgain });
+    const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+
+    render(<TodayScreen />);
+    await act(async () => {});
+    mockRequestPerms.mockClear();
+    openSettings.mockClear();
+    await act(async () => {
+      fireEvent.press(screen.getByText(/Notifications are blocked/));
+    });
+    return openSettings;
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    mockGetPerms.mockResolvedValue({ status: 'granted' });
+    mockRequestPerms.mockResolvedValue({ status: 'granted' });
+  });
+
+  it('asks again on Android while the system will still show its prompt', async () => {
+    const openSettings = await tapBanner('android', true);
+
+    expect(mockRequestPerms).toHaveBeenCalledTimes(1);
+    expect(openSettings).not.toHaveBeenCalled();
+  });
+
+  it('opens system settings on Android once the system has stopped prompting', async () => {
+    const openSettings = await tapBanner('android', false);
+
+    expect(openSettings).toHaveBeenCalledTimes(1);
+    expect(mockRequestPerms).not.toHaveBeenCalled();
+  });
+
+  it('only asks on iOS', async () => {
+    const openSettings = await tapBanner('ios', false);
+
+    expect(mockRequestPerms).toHaveBeenCalledTimes(1);
+    expect(openSettings).not.toHaveBeenCalled();
+  });
+});
+
+describe('TodayScreen — exact alarms banner', () => {
+  const Notifications = require('expo-notifications');
+  const mockGetPerms = Notifications.getPermissionsAsync as jest.Mock;
+  const BANNER = /Bells can ring late/;
+
+  async function renderToday({ notifications, exact }: { notifications: 'granted' | 'denied'; exact: boolean }) {
+    jest.setSystemTime(new Date(2026, 1, 16, 7, 30, 0));
+    setStoreForDay(1, mondayPeriods);
+    useSettingsStore.setState({ notificationsEnabled: true, isLoaded: true });
+    mockGetPerms.mockResolvedValue({ status: notifications, canAskAgain: true });
+    ExactAlarms.canScheduleExactAlarms.mockReturnValue(exact);
+    render(<TodayScreen />);
+    await act(async () => {});
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    mockGetPerms.mockResolvedValue({ status: 'granted' });
+  });
+
+  it('opens the Alarms & reminders switch when exact alarms are off', async () => {
+    await renderToday({ notifications: 'granted', exact: false });
+
+    await act(async () => {
+      fireEvent.press(screen.getByText(BANNER));
+    });
+
+    expect(ExactAlarms.openExactAlarmSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays hidden while exact alarms are allowed', async () => {
+    await renderToday({ notifications: 'granted', exact: true });
+
+    expect(screen.queryByText(BANNER)).toBeNull();
+  });
+
+  it('checks again when the app returns from Settings', async () => {
+    const listeners: Array<(state: string) => void> = [];
+    (jest.spyOn(AppState, 'addEventListener') as unknown as jest.Mock).mockImplementation(
+      (_: string, cb: (state: string) => void) => {
+        listeners.push(cb);
+        return { remove: jest.fn() };
+      },
+    );
+    await renderToday({ notifications: 'granted', exact: false });
+    expect(screen.getByText(BANNER)).toBeTruthy();
+
+    ExactAlarms.canScheduleExactAlarms.mockReturnValue(true);
+    await act(async () => {
+      listeners.forEach((cb) => cb('active'));
+    });
+
+    expect(screen.queryByText(BANNER)).toBeNull();
+  });
+
+  it('gives way to the blocked notifications banner', async () => {
+    await renderToday({ notifications: 'denied', exact: false });
+
+    expect(screen.getByText(/Notifications are blocked/)).toBeTruthy();
+    expect(screen.queryByText(BANNER)).toBeNull();
   });
 });

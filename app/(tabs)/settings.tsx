@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert, Linking, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { useAudioPlayer } from 'expo-audio';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,37 +7,32 @@ import { useRouter } from 'expo-router';
 import { useSettingsStore } from '../../src/store/settings-store';
 import { requestNotificationPermissions } from '../../src/lib/bell-engine';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
+import { BELL_SOUND_IDS, BELL_SOUND_LABELS } from '../../src/types';
 import type { BellSound, BellSounds } from '../../src/types';
 
 const SOUND_ASSETS: Record<BellSound, ReturnType<typeof require>> = {
-  'school-bell': require('../../assets/sounds/school-bell.wav'),
-  'dinner-bell': require('../../assets/sounds/dinner-bell.wav'),
+  'school-bell': require('../../assets/sounds/school_bell.wav'),
+  'dinner-bell': require('../../assets/sounds/dinner_bell.wav'),
   'chime': require('../../assets/sounds/chime.wav'),
-  'sonar-alarm': require('../../assets/sounds/sonar-alarm.wav'),
-  'classic-alarm': require('../../assets/sounds/classic-alarm.wav'),
-  'melodic-alarm': require('../../assets/sounds/melodic-alarm.wav'),
-  'double-beep': require('../../assets/sounds/double-beep.wav'),
-  'up-and-down': require('../../assets/sounds/up-and-down.wav'),
-  'retro-sms': require('../../assets/sounds/retro-sms.wav'),
-  'soft-triple': require('../../assets/sounds/soft-triple.wav'),
+  'sonar-alarm': require('../../assets/sounds/sonar_alarm.wav'),
+  'classic-alarm': require('../../assets/sounds/classic_alarm.wav'),
+  'melodic-alarm': require('../../assets/sounds/melodic_alarm.wav'),
+  'double-beep': require('../../assets/sounds/double_beep.wav'),
+  'up-and-down': require('../../assets/sounds/up_and_down.wav'),
+  'retro-sms': require('../../assets/sounds/retro_sms.wav'),
+  'soft-triple': require('../../assets/sounds/soft_triple.wav'),
   'whistle': require('../../assets/sounds/whistle.wav'),
-  'eight-bit': require('../../assets/sounds/eight-bit.wav'),
+  'eight-bit': require('../../assets/sounds/eight_bit.wav'),
 };
 
-const BELL_SOUNDS: Array<{ id: BellSound; label: string }> = [
-  { id: 'school-bell', label: 'School Bell' },
-  { id: 'dinner-bell', label: 'Dinner Bell' },
-  { id: 'chime', label: 'Chime' },
-  { id: 'sonar-alarm', label: 'Sonar Alarm' },
-  { id: 'classic-alarm', label: 'Classic Alarm' },
-  { id: 'melodic-alarm', label: 'Melodic Alarm' },
-  { id: 'double-beep', label: 'Double Beep' },
-  { id: 'up-and-down', label: 'Up and Down' },
-  { id: 'retro-sms', label: 'Retro SMS' },
-  { id: 'soft-triple', label: 'Soft Triple' },
-  { id: 'whistle', label: 'Whistle' },
-  { id: 'eight-bit', label: '8-Bit' },
-];
+const PRIVACY_POLICY_URL = 'https://coursebell.app/privacy/';
+
+// A link, not the in-app rating pop-up: the stores may silently not show that
+// one, which would leave the row doing nothing.
+const APP_STORE_REVIEW_URL = 'https://apps.apple.com/app/id6759270803?action=write-review';
+const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=app.coursebell';
+
+const BELL_SOUNDS = BELL_SOUND_IDS.map((id) => ({ id, label: BELL_SOUND_LABELS[id] }));
 
 function SoundPicker({
   selected,
@@ -109,6 +104,19 @@ export default function SettingsScreen() {
       }
     }
     setNotificationsEnabled(value);
+  };
+
+  const handleOpenPrivacyPolicy = () => {
+    Linking.openURL(PRIVACY_POLICY_URL).catch(() =>
+      Alert.alert('Could Not Open Link', `Read the privacy policy at ${PRIVACY_POLICY_URL}`),
+    );
+  };
+
+  const handleRate = () => {
+    const url = Platform.OS === 'android' ? PLAY_STORE_URL : APP_STORE_REVIEW_URL;
+    Linking.openURL(url).catch(() =>
+      Alert.alert('Could Not Open Link', `Rate CourseBell at ${url}`),
+    );
   };
 
   return (
@@ -250,6 +258,24 @@ export default function SettingsScreen() {
             <Text style={styles.rowLabel}>CourseBell</Text>
             <Text style={styles.versionText}>v{Constants.expoConfig?.version ?? '—'}</Text>
           </View>
+          <TouchableOpacity
+            style={[styles.row, styles.rowDivider]}
+            onPress={handleRate}
+            activeOpacity={0.6}
+            accessibilityRole="link"
+          >
+            <Text style={styles.rowLabel}>Rate CourseBell</Text>
+            <Ionicons name="open-outline" size={16} color={colors.textTertiary} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.row, styles.rowDivider]}
+            onPress={handleOpenPrivacyPolicy}
+            activeOpacity={0.6}
+            accessibilityRole="link"
+          >
+            <Text style={styles.rowLabel}>Privacy Policy</Text>
+            <Ionicons name="open-outline" size={16} color={colors.textTertiary} />
+          </TouchableOpacity>
         </View>
       </View>
     </ScrollView>
@@ -293,6 +319,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.md,
+  },
+  rowDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
   },
   rowContent: {
     flexDirection: 'row',

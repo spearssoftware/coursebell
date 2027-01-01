@@ -10,7 +10,7 @@ A mobile app that keeps students and teachers on track with customizable school 
 - **Mute today** — silence all bells for the day with one tap
 - **QR sharing** — generate a QR code or deep link to share your full schedule with others
 - **Copy days** — duplicate one day's periods to another to set up similar schedules quickly
-- **Onboarding** — guided first-launch flow that walks through setup and notification permissions
+- **Onboarding** — guided first-launch flow that walks through setup, notification permissions and, on Android, exact alarms
 
 ## Tech Stack
 
@@ -29,6 +29,15 @@ npm start
 
 Press `i` to open in the iOS Simulator or scan the QR code with Expo Go.
 
+To build and run the native app, with real bell notifications:
+
+```bash
+npm run ios       # iOS Simulator
+npm run android   # Android emulator or a connected device
+```
+
+The Android build needs the Android SDK, with `ANDROID_HOME` set, and JDK 17.
+
 ## Testing
 
 ```bash
@@ -39,8 +48,9 @@ npm run test:watch
 ## Releasing
 
 Bump the version and merge it to `main` through a pull request. The Release
-workflow then uploads the build to TestFlight, tags `app-v<version>`, and
-creates the GitHub Release. See `CLAUDE.md` for the full steps.
+workflow then uploads the build to TestFlight, tags `app-v<version>`, starts the
+Google Play build once it is enabled, and creates the GitHub Release. See
+`CLAUDE.md` for the full steps.
 
 ```bash
 npm run release -- patch   # 0.6.0 → 0.6.1
@@ -52,5 +62,6 @@ npm run release -- major   # 0.6.0 → 1.0.0
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| **CI** (`ci.yml`) | Push to `main`, PRs | Type check + Jest tests |
+| **CI** (`ci.yml`) | Push to `main`, PRs | Type check, Jest tests, signed Android release build |
 | **Release** (`release.yml`) | Version bump merged to `main`, `app-v*` tag push, manual | Test, build iOS app, upload to TestFlight, tag and release |
+| **Release Android** (`release-android.yml`) | Started by Release or an `app-v*` tag push (once enabled), manual | Build Android app and upload to Google Play internal testing |

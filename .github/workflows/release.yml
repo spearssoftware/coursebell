@@ -124,7 +124,7 @@ jobs:
   build-and-upload:
     needs: [plan, verify]
     if: needs.plan.outputs.ship == 'true'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     permissions:
       contents: read
@@ -133,8 +133,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select Xcode 26.6
-        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -160,9 +160,9 @@ jobs:
           mkdir -p $RUNNER_TEMP/private_keys
           echo -n "$APP_STORE_CONNECT_API_KEY" | base64 --decode > $RUNNER_TEMP/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8
 
-      # Automatic signing: with -allowProvisioningUpdates and the API key,
-      # Xcode provisions the profile and uses the team's cloud-managed
-      # distribution certificate, so no cert/profile secrets are needed.
+      # Built unsigned: signing here needs an Apple Development certificate, and
+      # on a fresh runner Xcode creates a new one every time and leaves it on the
+      # account until Apple's limit blocks every build. The export signs instead.
       - name: Build archive
         run: |
           xcodebuild archive \
@@ -171,12 +171,23 @@ jobs:
             -configuration Release \
             -archivePath $RUNNER_TEMP/CourseBell.xcarchive \
             -destination 'generic/platform=iOS' \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath $RUNNER_TEMP/private_keys/AuthKey_${{ secrets.APP_STORE_CONNECT_KEY_ID }}.p8 \
-            -authenticationKeyID ${{ secrets.APP_STORE_CONNECT_KEY_ID }} \
-            -authenticationKeyIssuerID ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }} \
             DEVELOPMENT_TEAM=${{ env.APPLE_TEAM_ID }} \
-            CODE_SIGN_STYLE=Automatic
+            CODE_SIGNING_ALLOWED=NO
+
+      # The export reads the app's entitlements from its signature, so an unsigned
+      # app would lose them. An ad hoc signature (no certificate) carries them.
+      - name: Add entitlements to the archive
+        shell: bash
+        run: |
+          app="$RUNNER_TEMP/CourseBell.xcarchive/Products/Applications/CourseBell.app"
+          nested="$(find "$app" -mindepth 1 \( -name '*.appex' -o -name '*.app' \))"
+          if [[ -n "$nested" ]]; then
+            echo "::error::Extensions need their own entitlements signed in here first: $nested"
+            exit 1
+          fi
+          # Nested code has to be signed before the app that contains it.
+          find "$app/Frameworks" -mindepth 1 -maxdepth 1 -print0 | xargs -0 codesign --force --sign -
+          codesign --force --sign - --entitlements ios/CourseBell/CourseBell.entitlements "$app"
 
       - name: Create ExportOptions.plist
         run: |
@@ -195,6 +206,9 @@ jobs:
           </plist>
           EOF
 
+      # Automatic signing: with -allowProvisioningUpdates and the API key,
+      # Xcode provisions the profile and uses the team's cloud-managed
+      # distribution certificate, so no cert/profile secrets are needed.
       - name: Export IPA
         run: |
           xcodebuild -exportArchive \
@@ -205,6 +219,34 @@ jobs:
             -authenticationKeyPath $RUNNER_TEMP/private_keys/AuthKey_${{ secrets.APP_STORE_CONNECT_KEY_ID }}.p8 \
             -authenticationKeyID ${{ secrets.APP_STORE_CONNECT_KEY_ID }} \
             -authenticationKeyIssuerID ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+
+      - name: Check the exported app's signature and entitlements
+        shell: bash
+        run: |
+          unzip -q "$RUNNER_TEMP/export/CourseBell.ipa" -d "$RUNNER_TEMP/check"
+          app="$RUNNER_TEMP/check/Payload/CourseBell.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          for code in "$app" "$app"/Frameworks/*; do
+            details="$(codesign -dvv "$code" 2>&1)"
+            if ! grep -q "^TeamIdentifier=$APPLE_TEAM_ID$" <<< "$details" ||
+              ! grep -qE '^Authority=(Apple|iPhone) Distribution:' <<< "$details"; then
+              echo "::error::$code is not signed with the team's distribution certificate"
+              echo "$details"
+              exit 1
+            fi
+          done
+          codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/signed.plist"
+          python3 - ios/CourseBell/CourseBell.entitlements "$RUNNER_TEMP/signed.plist" << 'EOF'
+          import plistlib, sys
+          expected, signed = (plistlib.load(open(path, "rb")) for path in sys.argv[1:])
+          # Distribution signing switches push from development to production.
+          if "aps-environment" in expected:
+              expected["aps-environment"] = "production"
+          wrong = {k: signed.get(k) for k, v in expected.items() if signed.get(k) != v}
+          if not expected or wrong:
+              sys.exit(f"::error::Entitlements expected {expected}, but these differ: {wrong}")
+          print("Entitlements in the signed app:", sorted(expected))
+          EOF
 
       # altool does the upload: xcodebuild's own destination=upload ignores the
       # -authenticationKey flags and demands a signed-in Xcode account, which
@@ -242,20 +284,20 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     steps:
       # An existing tag (a tag-push run, or one pushed by hand mid-run) is
       # reused only if it points at the uploaded commit, so the release never
       # lands on another commit.
-      - name: Tag and create GitHub Release
+      - name: Tag, start the Android release and create the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
+          ANDROID_RELEASE_ENABLED: ${{ vars.ANDROID_RELEASE_ENABLED }}
         run: |
-          ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.type + " " + .object.sha' 2> /dev/null || true)
-          if [ -z "$ref" ]; then
-            gh api "repos/$GITHUB_REPOSITORY/git/refs" \
-              -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
-          else
+          # On an error gh prints the response body to stdout, so go by its exit
+          # status rather than by whether $ref is empty.
+          if ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.type + " " + .object.sha' 2> gh-error.txt); then
             sha=${ref#* }
             if [ "${ref%% *}" = "tag" ]; then
               sha=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .object.sha)
@@ -264,7 +306,23 @@ jobs:
               echo "::error::$TAG points at $sha, not the uploaded commit $GITHUB_SHA."
               exit 1
             fi
+          elif grep -q "HTTP 404" gh-error.txt; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
+          else
+            echo "::error::Could not check whether $TAG exists: $(cat gh-error.txt)"
+            exit 1
           fi
+
+          # A tag made with this token starts no other workflow, so start the
+          # Android release here unless a pushed tag already did.
+          if [ "$ANDROID_RELEASE_ENABLED" = "true" ]; then
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-android.yml/runs?branch=$TAG" --jq .total_count)
+            if [ "$runs" -eq 0 ]; then
+              gh workflow run release-android.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
+            fi
+          fi
+
           gh release create "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
