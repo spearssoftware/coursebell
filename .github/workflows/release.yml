@@ -252,7 +252,7 @@ jobs:
       # -authenticationKey flags and demands a signed-in Xcode account, which
       # a runner does not have.
       - name: Upload to TestFlight
-        if: ${{ !inputs.validate_only }}
+        if: false
         env:
           API_PRIVATE_KEYS_DIR: ${{ runner.temp }}/private_keys
         run: |
