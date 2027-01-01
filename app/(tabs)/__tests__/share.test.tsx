@@ -55,8 +55,11 @@ describe('Share Link', () => {
     expect(url.hash).toContain('%2B');
   });
 
-  it('shares a link the import screen can read', async () => {
-    const url = routed(await shareLink());
+  it.each([
+    ['opened by the app', (link: string) => link],
+    ['handed over by the web page', (link: string) => link.replace('https://coursebell.app/import/#', 'coursebell://import?')],
+  ])('shares a link the import screen can read when %s', async (_, open) => {
+    const url = routed(open(await shareLink()));
     expect(url.pathname).toBe('/import');
 
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
@@ -71,7 +74,7 @@ describe('Share Link', () => {
 });
 
 describe('redirectSystemPath', () => {
-  it.each(['coursebell://import?data=abc', 'https://coursebell.app/import/', 'https://example.com/import/#data=abc', '/'])(
+  it.each(['coursebell://import', 'coursebell://day/1', 'https://coursebell.app/import/', 'https://example.com/import/#data=abc', '/'])(
     'leaves %s alone',
     (path) => expect(redirectSystemPath({ path, initial: false })).toBe(path),
   );
