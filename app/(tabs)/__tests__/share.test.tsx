@@ -1,4 +1,4 @@
-import { Alert, Platform, Share } from 'react-native';
+import { Alert, AppState, Platform, Share, type AppStateStatus } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useScheduleStore } from '../../../src/store/schedule-store';
@@ -77,8 +77,30 @@ describe('Share Link', () => {
 describe('redirectSystemPath', () => {
   it.each(['coursebell://import', 'coursebell://day/1', 'https://coursebell.app/import/', 'https://example.com/import/#data=abc', '/'])(
     'leaves %s alone',
-    (path) => expect(redirectSystemPath({ path, initial: false })).toBe(path),
+    (path) => expect(redirectSystemPath({ path, initial: true })).toBe(path),
   );
+
+  it('holds a link on Android until the app is back on screen', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    AppState.currentState = 'background';
+    let change: (state: AppStateStatus) => void = () => {};
+    const remove = jest.fn();
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_, listener) => {
+      change = listener as typeof change;
+      return { remove };
+    });
+    const opened = jest.fn();
+    const link = Promise.resolve(redirectSystemPath({ path: 'coursebell://import?data=abc', initial: false })).then(opened);
+
+    change('inactive');
+    await new Promise(setImmediate);
+    expect(opened).not.toHaveBeenCalled();
+
+    change('active');
+    await link;
+    expect(opened).toHaveBeenCalledWith('/import?data=abc');
+    expect(remove).toHaveBeenCalled();
+  });
 });
 
 describe('Import tab', () => {
