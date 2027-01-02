@@ -8,9 +8,10 @@ permissions:
 env:
   ANDROID_AVD_HOME: /home/runner/avd
   # Set to reuse an earlier run's build while fixing the check itself.
-  APK_RUN: ""
+  APK_RUN: "53220960613"
 jobs:
   build:
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -35,8 +36,6 @@ jobs:
       matrix:
         include:
           - { api: 30, back: emulated, front: none }
-          - { api: 36, back: none, front: emulated }
-          - { api: 36, back: none, front: none }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -51,7 +50,7 @@ jobs:
           nohup $ANDROID_HOME/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back ${{ matrix.back }} -camera-front ${{ matrix.front }} > emu.log 2>&1 &
           sleep 8; kill -0 $! || { cat emu.log; exit 1; }
           timeout 240 $ANDROID_HOME/platform-tools/adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || { tail -40 emu.log; exit 1; }
-      - run: PATH=$ANDROID_HOME/platform-tools:$PATH python3 .github/tmp-check.py
+      - run: PATH=$ANDROID_HOME/platform-tools:$PATH python3 .github/tmp-check30.py
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "shots-${{ matrix.api }}-${{ matrix.back }}-${{ matrix.front }}", path: shots }
