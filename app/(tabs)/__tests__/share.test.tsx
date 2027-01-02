@@ -18,6 +18,7 @@ const routed = (url: string): URL =>
   parseUrlUsingCustomBase(extractExpoPathFromURL([], redirectSystemPath({ path: url, initial: true })));
 
 const initialSchedule = useScheduleStore.getState();
+const initialAppState = AppState.currentState;
 
 beforeEach(() => {
   const days = initialSchedule.days.map((d) =>
@@ -36,6 +37,7 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.restoreAllMocks();
+  AppState.currentState = initialAppState;
   useScheduleStore.setState(initialSchedule, true);
 });
 
@@ -79,6 +81,11 @@ describe('redirectSystemPath', () => {
     'leaves %s alone',
     (path) => expect(redirectSystemPath({ path, initial: true })).toBe(path),
   );
+
+  it('does not hold a link on iOS', async () => {
+    AppState.currentState = 'background';
+    expect(await redirectSystemPath({ path: 'coursebell://import?data=abc', initial: false })).toBe('/import?data=abc');
+  });
 
   it('holds a link on Android until the app is back on screen', async () => {
     jest.replaceProperty(Platform, 'OS', 'android');
