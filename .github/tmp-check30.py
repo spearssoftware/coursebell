@@ -35,12 +35,19 @@ print(sh('pm get-app-links app.coursebell'))
 sh('pm set-app-links --package app.coursebell 2 coursebell.app; pm set-app-links-user-selection --user 0 --package app.coursebell true coursebell.app')
 sh('pm set-app-link app.coursebell always')
 
-view(WEB); find('Import Schedule'); tap('Import'); tap('OK'); time.sleep(3); shot('home')
-print(sh('wm size; wm density; dumpsys window | grep -iE "mCurrentFocus|navigationbar.*frame" | head'))
+import base64
+def img(name):
+    shot(name); f = f'shots/{n:02}-{name}.png'
+    subprocess.run(['convert', f, '-resize', '300x', '-quality', '60', '/tmp/o.jpg'])
+    print('IMG', name, base64.b64encode(open('/tmp/o.jpg', 'rb').read()).decode(), flush=True)
+view(WEB); find('Import Schedule'); tap('Import'); tap('OK'); time.sleep(3); img('onboarding')
+for _ in range(8):
+    if not (tap('Next', 2) or tap('Get Started.*|Start.*|Continue|Done', 2)): break
+time.sleep(2); img('home')
 for e in nodes():
-    if e.get('content-desc') or e.get('text'): print(e.get('class'), e.get('clickable'), e.get('bounds'), repr(e.get('content-desc') or e.get('text')))
-for name in ('Schedule', 'Share'):
-    e = find('.*, ' + name); print(name, e.get('bounds')); tap('.*, ' + name); time.sleep(3); shot('tab-' + name)
-tap('Import'); time.sleep(8); shot('scanner')
-print(sh('logcat -d | grep -iE "FATAL|ReactNativeJS|CONNECT device|isn.t responding|ANR in" | tail -15'))
-print(re.findall(r'CONNECT.*', sh('dumpsys media.camera'))[:4])
+    if re.fullmatch('.*, (Schedule|Share|Today)', e.get('content-desc') or ''): print('TAB', e.get('bounds'), e.get('content-desc'))
+for y in (2044, 2100, 2160):
+    sh(f'input tap 675 {y}'); time.sleep(3); print('TAP', y, texts(nodes())[:3], flush=True)
+img('share')
+tap('Import'); time.sleep(6); img('scanner')
+print(re.findall(r'Client Package Name.*', sh('dumpsys media.camera'))[:4])
