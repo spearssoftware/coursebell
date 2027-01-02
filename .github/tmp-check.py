@@ -41,17 +41,19 @@ for _ in range(8):
     if find('Get Started|Start|Done|Let.s Go.*', 1) is not None: tap('Get Started|Start|Done|Let.s Go.*')
     elif not tap('Next|Continue', 2): break
 shot('after-onboarding')
-tap('.*, Schedule'); tap('Monday.*'); shot('monday'); tap('Navigate up')
+time.sleep(3); tap('.*, Schedule'); time.sleep(2); tap('Monday.*'); shot('monday'); tap('Navigate up')
 view(WEB); ok = find('Import Schedule') is not None; shot('warm-web-link'); print('WARM', ok); tap('Cancel')
-for how, key in (('home', 3), ('back', 4)):
+for how, key in (('home', 3), ('back', 4), ('home2', 3), ('home3', 3)):
     for kind, u in (('web', WEB), ('old', OLD)):
         sh(f'input keyevent {key}'); time.sleep(2); sh('logcat -c'); view(u); ok = find('Import Schedule', 6) is not None; shot(f'background-{how}-{kind}'); print('BACKGROUND', how, kind, ok)
         if not ok: print(sh('logcat -d -t 400 | grep -iE "ReactNative|dialog|coursebell" | tail -30')); print(sh('dumpsys window | grep -i mCurrentFocus')); sh('input keyevent 3'); time.sleep(1); sh('monkey -p app.coursebell 1'); time.sleep(3); shot('reopened')
         tap('Cancel', 3)
 view(OLD); ok = find('Import Schedule') is not None; shot('old-link'); print('OLD', ok); tap('Cancel')
-tap('.*, Share'); tap('Share Link'); time.sleep(2); shot('share-sheet'); sh('input keyevent 4')
-tap('Import'); time.sleep(6); shot('scanner')
-print(sh('logcat -d | grep -iE "camera could not|No available camera|FATAL EXCEPTION|ReactNativeJS" | tail -15'))
+time.sleep(3); tap('.*, Share'); time.sleep(2); tap('Share Link'); time.sleep(2); shot('share-sheet'); sh('input keyevent 4')
+tap('Import'); t = time.time()
+gone = find('Camera unavailable', 20) is not None; shot('scanner'); print('SCANNER unavailable:', gone, round(time.time() - t), 's; camera clients:', re.findall(r'(?:Client Package Name|Device \\d+ is open|Camera ID):? ?.*', sh('dumpsys media.camera'))[:8])
+if gone: tap('.*, Settings'); tap('.*, Share'); shot('tab-return')
+print(sh('logcat -d | grep -iE "camera could not|FATAL EXCEPTION|ReactNativeJS|openCamera|CONNECT device" | tail -15'))
 sh('am force-stop app.coursebell')
 
 adb('emu', 'sms', 'send', '5550001', OLD); time.sleep(3)
