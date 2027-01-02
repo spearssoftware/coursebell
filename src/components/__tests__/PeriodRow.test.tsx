@@ -16,13 +16,13 @@ const period: Period = {
 describe('PeriodRow', () => {
   it('shows a swatch for a colour', () => {
     render(<PeriodRow period={{ ...period, colour: 'amber' }} />);
-    expect(screen.getByLabelText('Colour: Amber')).toBeTruthy();
+    expect(screen.getByLabelText('Color: Amber')).toBeTruthy();
   });
 
   it('shows no swatch without a colour or for an unknown stored one', () => {
     render(<PeriodRow period={period} />);
     render(<PeriodRow period={{ ...period, colour: 'mauve' as Period['colour'] }} />);
-    expect(screen.queryByLabelText(/^Colour:/)).toBeNull();
+    expect(screen.queryByLabelText(/^Color:/)).toBeNull();
   });
 
   it('shows the bell icon for a period whose only bell is its extra warning', () => {

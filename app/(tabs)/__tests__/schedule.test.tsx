@@ -256,7 +256,7 @@ describe('ScheduleScreen', () => {
 
       render(<ScheduleScreen />);
 
-      expect(screen.getAllByLabelText('Colour: Pink')).toHaveLength(1);
+      expect(screen.getAllByLabelText('Color: Pink')).toHaveLength(1);
     });
 
     it('hides period colours from a free user', () => {
@@ -265,7 +265,7 @@ describe('ScheduleScreen', () => {
 
       render(<ScheduleScreen />);
 
-      expect(screen.queryByLabelText('Colour: Pink')).toBeNull();
+      expect(screen.queryByLabelText('Color: Pink')).toBeNull();
     });
   });
 });

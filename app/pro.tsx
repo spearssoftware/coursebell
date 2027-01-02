@@ -21,7 +21,7 @@ const FEATURES: Array<{ icon: keyof typeof Ionicons.glyphMap; title: string; det
   {
     icon: 'options-outline',
     title: 'Per-period options',
-    detail: 'Give a period its own sound, an extra warning bell and a colour.',
+    detail: 'Give a period its own sound, an extra warning bell and a color.',
   },
   {
     icon: 'musical-notes-outline',

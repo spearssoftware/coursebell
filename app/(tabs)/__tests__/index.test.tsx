@@ -287,12 +287,12 @@ describe('TodayScreen', () => {
     it('shows the period’s colour beside its label for a Pro user only', () => {
       useProStore.setState({ status: 'yes' });
       const { unmount } = render(<TodayScreen />);
-      expect(screen.getByLabelText('Colour: Blue')).toBeTruthy();
+      expect(screen.getByLabelText('Color: Blue')).toBeTruthy();
       unmount();
 
       useProStore.setState({ status: 'no' });
       render(<TodayScreen />);
-      expect(screen.queryByLabelText('Colour: Blue')).toBeNull();
+      expect(screen.queryByLabelText('Color: Blue')).toBeNull();
     });
   });
 });

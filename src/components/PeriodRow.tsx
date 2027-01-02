@@ -12,7 +12,7 @@ export function PeriodSwatch({ colour }: { colour: Period['colour'] }) {
     <View
       style={[swatchStyles.swatch, { backgroundColor: value }]}
       accessible
-      accessibilityLabel={`Colour: ${PERIOD_COLOUR_NAMES[colour as PeriodColour]}`}
+      accessibilityLabel={`Color: ${PERIOD_COLOUR_NAMES[colour as PeriodColour]}`}
     />
   );
 }

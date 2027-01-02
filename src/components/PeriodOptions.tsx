@@ -97,7 +97,7 @@ export function PeriodOptions({ period, onUpdate }: PeriodOptionsProps) {
       </View>
 
       <View style={styles.colourRow}>
-        <Text style={styles.rowLabel}>Colour</Text>
+        <Text style={styles.rowLabel}>Color</Text>
         <View style={styles.swatches}>
           <ColourChoice
             label="None"

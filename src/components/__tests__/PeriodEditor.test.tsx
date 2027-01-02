@@ -59,7 +59,7 @@ describe('PeriodEditor — free user (AC 13)', () => {
     expect(screen.getAllByText('lock-closed')).toHaveLength(2);
     expect(screen.queryByText('Sound')).toBeNull();
     expect(screen.queryByText('Extra warning')).toBeNull();
-    expect(screen.queryByText('Colour')).toBeNull();
+    expect(screen.queryByText('Color')).toBeNull();
   });
 
   it('shows no Pro options row on Android, where Pro is not offered', () => {
@@ -99,7 +99,7 @@ describe('PeriodEditor — Pro user', () => {
     expect(screen.getByText('Default')).toBeTruthy();
     expect(screen.getByText('Extra warning')).toBeTruthy();
     expect(screen.getByText('Off')).toBeTruthy();
-    expect(screen.getByText('Colour')).toBeTruthy();
+    expect(screen.getByText('Color')).toBeTruthy();
     expect(screen.queryByText('Pro options')).toBeNull();
     expect(screen.queryByText('lock-closed')).toBeNull();
   });
