@@ -2,7 +2,7 @@
   "expo": {
     "name": "CourseBell",
     "slug": "coursebell-app",
-    "version": "1.1.6",
+    "version": "1.2.0",
     "scheme": "coursebell",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -10,8 +10,10 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "app.coursebell",
-      "associatedDomains": ["applinks:coursebell.app"],
-      "buildNumber": "1.1.6",
+      "associatedDomains": [
+        "applinks:coursebell.app"
+      ],
+      "buildNumber": "1.2.0",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -25,7 +27,7 @@
         "backgroundColor": "#0F766E"
       },
       "package": "app.coursebell",
-      "versionCode": 10106,
+      "versionCode": 10200,
       "softwareKeyboardLayoutMode": "pan",
       "intentFilters": [
         {
@@ -38,7 +40,10 @@
               "path": "/import/"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ],
       "blockedPermissions": [
