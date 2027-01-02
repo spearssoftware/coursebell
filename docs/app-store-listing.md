@@ -69,15 +69,23 @@ KEY FEATURES
 - Catches AM/PM mix-ups in the day editor
 - Works offline. No account, no ads, no data collected.
 
+COURSEBELL PRO
+An optional one-time purchase. No subscription, and it works with Family Sharing. Everything listed above stays free. Pro adds:
+- Day types: name your early-release, assembly, or A/B days and choose which weekdays use them
+- Calendar: set a day type or no school for any date, and add your country's public holidays
+- Per-period options: give a period its own sound, an extra warning bell, and a color
+- 18 more bell sounds, 30 in all
+
 Built for school weeks that repeat by weekday: the same bells every Monday, a different set for a weekly late-start day.
 ```
 
-## What's New: 1.1.5
+## What's New: 1.2.0
 
 Overwrite each release; git keeps earlier notes.
 
 ```text
-• Updated for iOS 27.
+• New: CourseBell Pro, an optional one-time purchase. Name day types for early-release, assembly, and A/B days. Plan a calendar with no-school days and public holidays. Give any period its own sound, extra warning, and color. Pick from 18 more bell sounds.
+• Everything you already use stays free.
 ```
 
 ## Screenshots
