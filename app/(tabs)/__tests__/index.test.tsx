@@ -2,6 +2,7 @@ import { AppState, Linking, Platform } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useScheduleStore } from '../../../src/store/schedule-store';
 import { useSettingsStore } from '../../../src/store/settings-store';
+import { useProStore } from '../../../src/store/pro-store';
 import type { DaySchedule, Period } from '../../../src/types';
 
 import TodayScreen from '../index';
@@ -37,8 +38,12 @@ beforeEach(() => {
   useSettingsStore.setState({ warningMinutes: 2, mutedDate: null, isLoaded: true });
 });
 
+const initialPro = useProStore.getState();
+
 afterEach(() => {
   jest.useRealTimers();
+  useProStore.setState(initialPro, true);
+  useScheduleStore.setState({ dayTypes: [], weekdayChoices: {}, overrides: [] });
   useScheduleStore.setState({
     days: Array.from({ length: 7 }, (_, i) => ({ dayOfWeek: i, periods: [] })),
     isLoaded: false,
@@ -173,6 +178,122 @@ describe('TodayScreen', () => {
     // Banner content checked after async permission check resolves
     // (tested via the warning icon text in the mock)
     expect(screen.queryByText('Mute Today')).toBeTruthy(); // screen renders
+  });
+
+  describe('with day types', () => {
+    const early = {
+      id: 'early',
+      name: 'Early Release',
+      periods: [{ ...mondayPeriods[0], id: 'e-1', label: 'Short Period 1', startTime: '08:00', endTime: '08:30' }],
+    };
+
+    beforeEach(() => {
+      jest.setSystemTime(new Date(2026, 1, 16, 7, 30, 0)); // Monday
+      setStoreForDay(1, mondayPeriods);
+      useScheduleStore.setState({ dayTypes: [early], weekdayChoices: { 1: 'early' } });
+    });
+
+    it('shows the day type’s name and periods for a Pro user', () => {
+      useProStore.setState({ status: 'yes' });
+
+      render(<TodayScreen />);
+
+      expect(screen.getByText('Early Release')).toBeTruthy();
+      expect(screen.getByText('Short Period 1')).toBeTruthy();
+      expect(screen.queryByText('Lunch')).toBeNull();
+    });
+
+    it('shows the weekday’s own periods and no day type for a free user', () => {
+      useProStore.setState({ status: 'no' });
+
+      render(<TodayScreen />);
+
+      expect(screen.queryByText('Early Release')).toBeNull();
+      expect(screen.getByText('Lunch')).toBeTruthy();
+    });
+
+    it('shows a date override’s day type over the weekday’s', () => {
+      useProStore.setState({ status: 'yes' });
+      useScheduleStore.setState({
+        dayTypes: [early, { id: 'exam', name: 'Exam Day', periods: [] }],
+        overrides: [{ date: '2026-02-16', kind: 'day-type', dayTypeId: 'exam', source: 'manual' }],
+      });
+
+      render(<TodayScreen />);
+
+      expect(screen.getByText('Exam Day')).toBeTruthy();
+      expect(screen.queryByText('Short Period 1')).toBeNull();
+    });
+
+    it('says a day type with no periods has no bells', () => {
+      useProStore.setState({ status: 'yes' });
+      useScheduleStore.setState({
+        dayTypes: [{ id: 'exam', name: 'Exam Day', periods: [] }],
+        overrides: [{ date: '2026-02-16', kind: 'day-type', dayTypeId: 'exam', source: 'manual' }],
+      });
+
+      render(<TodayScreen />);
+
+      expect(screen.getByText('“Exam Day” has no periods')).toBeTruthy();
+      expect(screen.queryByText('No schedule today')).toBeNull();
+    });
+
+    it.each([
+      ['Thanksgiving Day', 'No school — Thanksgiving Day'],
+      [undefined, 'No school'],
+    ])('shows "No school" with label %s and no periods', (label, text) => {
+      useProStore.setState({ status: 'yes' });
+      useScheduleStore.setState({
+        overrides: [{ date: '2026-02-16', kind: 'no-school', label, source: 'manual' }],
+      });
+
+      render(<TodayScreen />);
+
+      expect(screen.getByText(text)).toBeTruthy();
+      expect(screen.getByText('No bells today')).toBeTruthy();
+      expect(screen.queryByText('No schedule today')).toBeNull();
+    });
+  });
+
+  describe('with per-period options', () => {
+    const optioned: Period = {
+      id: 'p-o', label: 'Period 1',
+      startTime: '08:00', endTime: '09:10',
+      sortOrder: 0, bellAtStart: false, bellAtEnd: true, bellBeforeEnd: true,
+      extraWarningMinutes: 10, colour: 'blue',
+    };
+
+    beforeEach(() => {
+      jest.setSystemTime(new Date(2026, 1, 16, 8, 51, 0)); // Monday
+      setStoreForDay(1, [optioned]);
+    });
+
+    it('counts down to the extra warning when it is the soonest bell (AC 8)', () => {
+      useProStore.setState({ status: 'yes' });
+
+      render(<TodayScreen />);
+
+      expect(screen.getByText(/Period 1 at 9:00 AM/)).toBeTruthy();
+    });
+
+    it('ignores the extra warning without Pro', () => {
+      useProStore.setState({ status: 'no' });
+
+      render(<TodayScreen />);
+
+      expect(screen.getByText(/Period 1 at 9:08 AM/)).toBeTruthy();
+    });
+
+    it('shows the period’s colour beside its label for a Pro user only', () => {
+      useProStore.setState({ status: 'yes' });
+      const { unmount } = render(<TodayScreen />);
+      expect(screen.getByLabelText('Color: Blue')).toBeTruthy();
+      unmount();
+
+      useProStore.setState({ status: 'no' });
+      render(<TodayScreen />);
+      expect(screen.queryByLabelText('Color: Blue')).toBeNull();
+    });
   });
 });
 

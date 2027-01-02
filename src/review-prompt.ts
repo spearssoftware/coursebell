@@ -6,7 +6,9 @@ import { useFocusEffect } from 'expo-router';
 import * as StoreReview from 'expo-store-review';
 import { canScheduleExactAlarms } from '../modules/exact-alarms';
 import { computeBellTimes } from './lib/bell-engine';
+import { resolveDay } from './lib/day-resolver';
 import { endsAfterStart, isValidTime, toMinutes } from './lib/time-utils';
+import { selectIsPro, useProStore } from './store/pro-store';
 import { useScheduleStore } from './store/schedule-store';
 import { useSettingsStore } from './store/settings-store';
 import type { Period } from './types';
@@ -49,10 +51,12 @@ export function isAfterSchool(periods: Period[], warningMinutes: number, now: Da
 
 /** After school on a day whose bells rang: never mid-class, never while muted. */
 export function isGoodMoment(now: Date): boolean {
-  const { isLoaded, days } = useScheduleStore.getState();
+  const { isLoaded, days, dayTypes, weekdayChoices, overrides } = useScheduleStore.getState();
   const { notificationsEnabled, warningMinutes, isMutedToday } = useSettingsStore.getState();
   if (!isLoaded || !notificationsEnabled || isMutedToday()) return false;
-  const periods = days.find((d) => d.dayOfWeek === now.getDay())?.periods ?? [];
+  // Day types and calendar dates can move the end of school, or cancel it.
+  const isPro = selectIsPro(useProStore.getState());
+  const { periods } = resolveDay(now, { days, dayTypes, weekdayChoices, overrides, isPro });
   return isAfterSchool(periods, warningMinutes, now);
 }
 
@@ -86,7 +90,10 @@ async function bellsRingOnTime(now: Date): Promise<boolean> {
   if (!notificationsEnabled || !canScheduleExactAlarms()) return false;
   // Any day of the week: a once-a-week class has no bells left in the booked
   // window right after it ends.
-  if (!useScheduleStore.getState().days.some((d) => ringsBells(d.periods, warningMinutes, now))) return false;
+  const { days, dayTypes } = useScheduleStore.getState();
+  // With Pro, every bell may live in day types instead of the weekdays.
+  const schedules = selectIsPro(useProStore.getState()) ? [...days, ...dayTypes] : days;
+  if (!schedules.some((s) => ringsBells(s.periods, warningMinutes, now))) return false;
   return (await Notifications.getPermissionsAsync()).status === 'granted';
 }
 

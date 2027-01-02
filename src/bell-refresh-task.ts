@@ -2,6 +2,7 @@ import * as BackgroundTask from 'expo-background-task';
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
 import { scheduleBellNotifications } from './lib/bell-engine';
+import { selectIsPro, useProStore } from './store/pro-store';
 import { useScheduleStore } from './store/schedule-store';
 import { useSettingsStore } from './store/settings-store';
 
@@ -18,12 +19,16 @@ const REFRESH_INTERVAL_MINUTES = 6 * 60;
 export async function refreshBellsFromStorage(): Promise<void> {
   const schedule = useScheduleStore.getState();
   const settings = useSettingsStore.getState();
+  const pro = useProStore.getState();
   await Promise.all([
     schedule.isLoaded ? null : schedule.loadData(),
     settings.isLoaded ? null : settings.loadSettings(),
+    pro.isLoaded ? null : pro.loadPro(),
   ]);
 
-  const { days } = useScheduleStore.getState();
+  const { days, dayTypes, weekdayChoices, overrides } = useScheduleStore.getState();
+  // The cached answer: the background never asks the App Store.
+  const isPro = selectIsPro(useProStore.getState());
   const { hasCompletedOnboarding, warningMinutes, notificationsEnabled, bellSounds, mutedDate } =
     useSettingsStore.getState();
   if (!hasCompletedOnboarding) return;
@@ -32,7 +37,10 @@ export async function refreshBellsFromStorage(): Promise<void> {
   const { status } = await Notifications.getPermissionsAsync();
   if (status !== 'granted') return;
 
-  await scheduleBellNotifications({ days, warningMinutes, notificationsEnabled, bellSounds, mutedDate });
+  await scheduleBellNotifications({
+    days, warningMinutes, notificationsEnabled, bellSounds, mutedDate,
+    dayTypes, weekdayChoices, overrides, isPro,
+  });
 }
 
 // Must run at module load so the task exists when the OS launches the app for

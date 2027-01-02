@@ -7,6 +7,8 @@ import { setAudioModeAsync } from 'expo-audio';
 import { scheduleBellNotifications } from '../src/lib/bell-engine';
 import { msUntilNextMidnight } from '../src/lib/time-utils';
 import { registerBellRefreshTask } from '../src/bell-refresh-task';
+import { refreshEntitlement } from '../src/lib/purchases';
+import { selectIsPro, useProStore } from '../src/store/pro-store';
 import { useScheduleStore } from '../src/store/schedule-store';
 import { useSettingsStore } from '../src/store/settings-store';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
@@ -33,6 +35,10 @@ function BellScheduler() {
   const bellSounds = useSettingsStore((s) => s.bellSounds);
   const notificationsEnabled = useSettingsStore((s) => s.notificationsEnabled);
   const mutedDate = useSettingsStore((s) => s.mutedDate);
+  const dayTypes = useScheduleStore((s) => s.dayTypes);
+  const weekdayChoices = useScheduleStore((s) => s.weekdayChoices);
+  const overrides = useScheduleStore((s) => s.overrides);
+  const isPro = useProStore(selectIsPro);
 
   useEffect(() => {
     registerBellRefreshTask();
@@ -45,7 +51,10 @@ function BellScheduler() {
     const reschedule = () => {
       clearTimeout(midnight);
       midnight = setTimeout(reschedule, msUntilNextMidnight());
-      scheduleBellNotifications({ days, warningMinutes, notificationsEnabled, bellSounds, mutedDate });
+      scheduleBellNotifications({
+        days, warningMinutes, notificationsEnabled, bellSounds, mutedDate,
+        dayTypes, weekdayChoices, overrides, isPro,
+      });
     };
     reschedule();
     // Only a real return from background: inactive -> active also fires when
@@ -59,7 +68,7 @@ function BellScheduler() {
       sub.remove();
       clearTimeout(midnight);
     };
-  }, [days, warningMinutes, bellSounds, notificationsEnabled, mutedDate]);
+  }, [days, warningMinutes, bellSounds, notificationsEnabled, mutedDate, dayTypes, weekdayChoices, overrides, isPro]);
 
   return null;
 }
@@ -71,11 +80,14 @@ export default function RootLayout() {
   const loadSettings = useSettingsStore((s) => s.loadSettings);
   const isSettingsLoaded = useSettingsStore((s) => s.isLoaded);
   const hasCompletedOnboarding = useSettingsStore((s) => s.hasCompletedOnboarding);
+  const loadPro = useProStore((s) => s.loadPro);
+  const isProLoaded = useProStore((s) => s.isLoaded);
 
   useEffect(() => {
     loadData();
     loadHistory();
     loadSettings();
+    loadPro();
     // Otherwise the audio session keeps iOS's default soloAmbient category and
     // sound previews are muted by the ring/silent switch. Only sets the
     // category — the session is activated on playback, and the default
@@ -85,7 +97,20 @@ export default function RootLayout() {
     );
   }, []);
 
-  if (!isScheduleLoaded || !isSettingsLoaded) {
+  // Asks the App Store once the cached answer is loaded, and again whenever the
+  // app becomes active, which picks up refunds, revoked Family Sharing, Ask to
+  // Buy approvals and purchases restored on another device. Separate from BellScheduler, which mounts only after
+  // onboarding and is rebuilt on every schedule edit.
+  useEffect(() => {
+    if (!isProLoaded) return;
+    refreshEntitlement();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refreshEntitlement();
+    });
+    return () => sub.remove();
+  }, [isProLoaded]);
+
+  if (!isScheduleLoaded || !isSettingsLoaded || !isProLoaded) {
     return (
       <View style={styles.loading}>
         <ActivityIndicator size="large" color={colors.primary} />
@@ -125,6 +150,22 @@ export default function RootLayout() {
             }}
           />
           <Stack.Screen
+            name="calendar"
+            options={{
+              presentation: 'card',
+              headerTitle: 'Calendar',
+              headerBackTitle: 'Schedule',
+            }}
+          />
+          <Stack.Screen
+            name="day-type/[id]"
+            options={{
+              presentation: 'card',
+              headerTitle: 'Edit Day Type',
+              headerBackTitle: 'Schedule',
+            }}
+          />
+          <Stack.Screen
             name="history"
             options={{
               presentation: 'card',
@@ -135,6 +176,14 @@ export default function RootLayout() {
           <Stack.Screen
             name="import"
             options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="pro"
+            options={{
+              presentation: 'card',
+              headerTitle: 'CourseBell Pro',
+              headerBackTitle: 'Back',
+            }}
           />
         </Stack>
       </ErrorBoundary>

@@ -3,12 +3,21 @@ import { Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useScheduleStore } from '../src/store/schedule-store';
 import { useSettingsStore } from '../src/store/settings-store';
-import { decodeSchedule } from '../src/lib/qr-codec';
+import { decodeShare } from '../src/lib/qr-codec';
+import { isProNow, isProOffered } from '../src/components/ProLock';
+import {
+  IMPORT_FAILED,
+  nothingForFreeMessage,
+  decodeLinkData,
+  importedDayCount,
+  importedMessage,
+  nothingForFreeUser,
+} from '../src/lib/share-import';
 
 export default function ImportScreen() {
-  const { data } = useLocalSearchParams<{ data: string }>();
+  const { data, enc } = useLocalSearchParams<{ data: string; enc?: string }>();
   const router = useRouter();
-  const importSchedule = useScheduleStore((s) => s.importSchedule);
+  const importShared = useScheduleStore((s) => s.importShared);
   const setWarningMinutes = useSettingsStore((s) => s.setWarningMinutes);
   // The tabs are not mounted until onboarding is done, so '/' would be blank.
   const home = useSettingsStore((s) => (s.hasCompletedOnboarding ? '/' : '/onboarding'));
@@ -23,7 +32,7 @@ export default function ImportScreen() {
 
     let decoded: string;
     try {
-      decoded = atob(decodeURIComponent(data));
+      decoded = decodeLinkData(data, enc);
     } catch {
       Alert.alert('Invalid Link', 'Could not decode schedule data.', [
         { text: 'OK', onPress: () => router.replace(home) },
@@ -31,7 +40,7 @@ export default function ImportScreen() {
       return;
     }
 
-    const result = decodeSchedule(decoded);
+    const result = decodeShare(decoded);
     if (!result) {
       Alert.alert('Invalid Link', 'This link does not contain a valid CourseBell schedule.', [
         { text: 'OK', onPress: () => router.replace(home) },
@@ -39,7 +48,7 @@ export default function ImportScreen() {
       return;
     }
 
-    const dayCount = result.days.filter((d) => d.periods.length > 0).length;
+    const dayCount = importedDayCount(result);
     Alert.alert(
       'Import Schedule',
       `Found schedule with ${dayCount} day(s) configured.\n\nThis will replace your current schedule.`,
@@ -48,16 +57,27 @@ export default function ImportScreen() {
         {
           text: 'Import',
           onPress: async () => {
-            await importSchedule(result.days);
+            const pro = isProNow();
+            if (nothingForFreeUser(result, pro)) {
+              Alert.alert('Nothing to Import', nothingForFreeMessage(isProOffered()), [{ text: 'OK', onPress: () => router.replace(home) }]);
+              return;
+            }
+            try {
+              await importShared(result, { isPro: pro, source: 'link' });
+            } catch (e) {
+              console.warn('Import failed', e);
+              Alert.alert('Import Failed', IMPORT_FAILED, [{ text: 'OK', onPress: () => router.replace(home) }]);
+              return;
+            }
             setWarningMinutes(result.warningMinutes);
-            Alert.alert('Imported!', 'Schedule has been imported successfully.', [
+            Alert.alert('Imported!', importedMessage(result, pro, isProOffered()), [
               { text: 'OK', onPress: () => router.replace(home) },
             ]);
           },
         },
       ],
     );
-  }, [data]);
+  }, [data, enc]);
 
   return null;
 }

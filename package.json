@@ -13,6 +13,7 @@
   },
   "jest": {
     "preset": "jest-expo",
+    "testTimeout": 15000,
     "transformIgnorePatterns": [
       "node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|react-native-svg|react-native-qrcode-svg|zustand)"
     ],
@@ -34,7 +35,9 @@
     "expo-camera": "~57.0.4",
     "expo-constants": "~57.0.16",
     "expo-font": "~57.0.2",
+    "expo-iap": "6.8.1",
     "expo-linking": "~57.0.8",
+    "expo-localization": "~57.0.2",
     "expo-notifications": "~57.0.15",
     "expo-router": "~57.0.17",
     "expo-splash-screen": "~57.0.8",

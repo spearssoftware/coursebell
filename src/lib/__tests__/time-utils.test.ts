@@ -1,4 +1,7 @@
 import {
+  addDays,
+  dateKey,
+  parseDateKey,
   msUntilNextMidnight,
   parseTime,
   toMinutes,
@@ -207,5 +210,47 @@ describe('periodTimeIssue', () => {
 
   it('leaves invalid times to the import and engine checks', () => {
     expect(issue('24:20', '25:10')).toBeNull();
+  });
+});
+
+describe('parseDateKey', () => {
+  it('gives local midnight of the date, never the UTC date', () => {
+    const d = parseDateKey('2027-11-25');
+
+    expect([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()]).toEqual([2027, 10, 25, 0]);
+  });
+
+  it('round-trips through dateKey', () => {
+    for (const key of ['2027-01-01', '2027-02-28', '2028-02-29', '2027-12-31']) {
+      expect(dateKey(parseDateKey(key))).toBe(key);
+    }
+  });
+});
+
+describe('addDays', () => {
+  it('steps calendar days across month and year ends', () => {
+    expect(dateKey(addDays(parseDateKey('2027-12-30'), 3))).toBe('2028-01-02');
+    expect(dateKey(addDays(parseDateKey('2027-03-01'), -1))).toBe('2027-02-28');
+  });
+
+  it('keeps the local time across a DST change, where stepping 24 hours would not', () => {
+    // US DST starts 2027-03-14 and ends 2027-11-07; in any zone the date and
+    // the wall-clock time must survive the step. Noon exists on every date in
+    // every zone, unlike times near midnight.
+    for (const key of ['2027-03-13', '2027-11-06', '2027-03-27', '2027-10-30']) {
+      const start = parseDateKey(key);
+      start.setHours(12, 30);
+      const next = addDays(start, 1);
+
+      expect(dateKey(next)).toBe(dateKey(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)));
+      expect([next.getHours(), next.getMinutes()]).toEqual([12, 30]);
+    }
+  });
+
+  it('does not change the date passed in', () => {
+    const d = parseDateKey('2027-05-01');
+    addDays(d, 10);
+
+    expect(dateKey(d)).toBe('2027-05-01');
   });
 });

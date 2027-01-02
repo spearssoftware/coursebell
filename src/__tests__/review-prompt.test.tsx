@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import * as StoreReview from 'expo-store-review';
 import { REVIEW_PROMPT_KEY, SETTLE_MS, isAfterSchool } from '../review-prompt';
+import { useProStore } from '../store/pro-store';
 import { useScheduleStore } from '../store/schedule-store';
 import { useSettingsStore } from '../store/settings-store';
 import type { Period } from '../types';
@@ -67,8 +68,12 @@ beforeEach(async () => {
   });
   useScheduleStore.setState({
     isLoaded: true,
+    dayTypes: [],
+    weekdayChoices: {},
+    overrides: [],
     days: Array.from({ length: 7 }, (_, i) => ({ dayOfWeek: i, periods: i >= 1 && i <= 5 ? SCHOOL_DAY : [] })),
   });
+  useProStore.setState({ status: 'no', lastKnown: false, isLoaded: true });
   useSettingsStore.setState({ isLoaded: true, notificationsEnabled: true, mutedDate: null, warningMinutes: 2 });
 });
 
@@ -294,6 +299,41 @@ describe('review prompt on the Today screen', () => {
     expect(warn).toHaveBeenCalledWith('Failed to ask for a store review', expect.any(Error));
     view.unmount();
     await openToday(at(15, 10));
+    expect(requestReview).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('review prompt with CourseBell Pro', () => {
+  const LATE_DAY = { id: 'late', name: 'Late day', periods: [period('10:00', '16:30')] };
+  const pro = () => useProStore.setState({ status: 'yes', lastKnown: true });
+  beforeEach(() => save({ bellsSince: at(8, 0, -30).getTime(), lastAskedAt: null }));
+
+  it("waits for the end of today's day type, not of the weekday's own periods", async () => {
+    pro();
+    useScheduleStore.setState({ dayTypes: [LATE_DAY], weekdayChoices: { 1: 'late' } });
+    (await openToday(at(15, 0))).unmount();
+    expect(requestReview).not.toHaveBeenCalled();
+    await openToday(at(16, 35));
+    expect(requestReview).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask on a date marked no school', async () => {
+    pro();
+    useScheduleStore.setState({ overrides: [{ date: '2026-02-16', kind: 'no-school', source: 'holiday' }] });
+    await openToday(at(15, 0));
+    expect(requestReview).not.toHaveBeenCalled();
+  });
+
+  it('counts bells that live only in day types', async () => {
+    pro();
+    useScheduleStore.setState({ days: [], dayTypes: [LATE_DAY], weekdayChoices: { 1: 'late' } });
+    await openToday(at(16, 35));
+    expect(requestReview).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores day types after a refund', async () => {
+    useScheduleStore.setState({ dayTypes: [LATE_DAY], weekdayChoices: { 1: 'late' } });
+    await openToday(at(15, 0));
     expect(requestReview).toHaveBeenCalledTimes(1);
   });
 });

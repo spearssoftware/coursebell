@@ -5,6 +5,7 @@ import * as TaskManager from 'expo-task-manager';
 import { scheduleBellNotifications } from '../lib/bell-engine';
 import { useScheduleStore } from '../store/schedule-store';
 import { useSettingsStore } from '../store/settings-store';
+import { useProStore } from '../store/pro-store';
 import type { DaySchedule } from '../types';
 
 jest.mock('../lib/bell-engine', () => ({
@@ -26,6 +27,7 @@ const [taskName, taskExecutor] = mockDefineTask.mock.calls[0] as [
 
 const initialSchedule = useScheduleStore.getState();
 const initialSettings = useSettingsStore.getState();
+const initialPro = useProStore.getState();
 
 const storedDays: DaySchedule[] = [
   {
@@ -54,6 +56,7 @@ beforeEach(async () => {
 afterEach(() => {
   useScheduleStore.setState(initialSchedule, true);
   useSettingsStore.setState(initialSettings, true);
+  useProStore.setState(initialPro, true);
 });
 
 describe('bell refresh task', () => {
@@ -73,7 +76,30 @@ describe('bell refresh task', () => {
       notificationsEnabled: true,
       bellSounds: { start: 'chime', warning: 'chime', end: 'chime' },
       mutedDate: '2026-02-16',
+      dayTypes: [],
+      weekdayChoices: {},
+      overrides: [],
+      isPro: false,
     });
+  });
+
+  it('books Pro day types and overrides from storage with the cached Pro status (AC 20)', async () => {
+    await persist(true);
+    const dayTypes = [{ id: 'early', name: 'Early Release', periods: [] }];
+    const overrides = [{ date: '2026-02-17', kind: 'day-type', dayTypeId: 'early', source: 'manual' }];
+    await AsyncStorage.setItem('@classhop/day-types', JSON.stringify(dayTypes));
+    await AsyncStorage.setItem('@classhop/weekday-choices', JSON.stringify({ 1: 'early' }));
+    await AsyncStorage.setItem('@classhop/date-overrides', JSON.stringify(overrides));
+    await AsyncStorage.setItem('@classhop/pro', 'yes');
+
+    await refreshBellsFromStorage();
+
+    expect(mockSchedule).toHaveBeenCalledWith(expect.objectContaining({
+      dayTypes,
+      weekdayChoices: { 1: 'early' },
+      overrides,
+      isPro: true,
+    }));
   });
 
   it('uses the in-memory stores when the app is already running', async () => {

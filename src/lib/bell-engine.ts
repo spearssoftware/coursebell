@@ -1,8 +1,10 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { dateKey, endsAfterStart, isValidTime, parseTime, toMinutes } from './time-utils';
-import { BELL_SOUND_LABELS, DEFAULT_BELL_SOUNDS } from '../types';
-import type { BellSound, BellSounds, DaySchedule, Period } from '../types';
+import { dateKey, endsAfterStart, extraWarningMinutesOf, isValidTime, parseTime, toMinutes } from './time-utils';
+import { resolveDay } from './day-resolver';
+import { effectiveBellSounds } from './sound-catalog';
+import { BELL_SOUND_LABELS, DEFAULT_BELL_SOUNDS, isBellSound } from '../types';
+import type { BellSound, BellSounds, DateOverride, DaySchedule, DayType, Period, WeekdayChoices } from '../types';
 
 // Android resource names can't contain hyphens, so the files use underscores
 // while the ids, which are saved in settings, keep their hyphens.
@@ -12,9 +14,9 @@ export const bellSoundFile = (sound: BellSound): string => `${sound.replace(/-/g
 // own, and a channel's sound is fixed once created: one channel per sound.
 const bellChannelId = (sound: BellSound): string => `bell-${sound}`;
 
-async function ensureBellChannels(bellSounds: BellSounds): Promise<void> {
+async function ensureBellChannels(soundsInUse: Iterable<BellSound>): Promise<void> {
   if (Platform.OS !== 'android') return;
-  const sounds = new Set([bellSounds.start, bellSounds.warning, bellSounds.end]);
+  const sounds = new Set(soundsInUse);
   // allSettled: the pending bells are already cancelled by now, so a channel
   // that can't be created must not stop the rebooking. A bell booked on a
   // missing channel still rings, on the library's fallback channel.
@@ -34,9 +36,9 @@ async function ensureBellChannels(bellSounds: BellSounds): Promise<void> {
 }
 
 // Bells are booked days ahead so they still ring when the app isn't opened.
-// A full school day uses ~20 slots, so MAX_PENDING usually binds first and
-// coverage is closer to 3 school days, so callers must keep rebooking to roll
-// the window forward.
+// A full school day uses ~20 slots (more with Pro extra warnings), so
+// MAX_PENDING usually binds first and coverage is closer to 3 school days, so
+// callers must keep rebooking to roll the window forward.
 const DAYS_AHEAD = 7;
 // iOS keeps only the 64 soonest pending local notifications and drops the rest.
 const MAX_PENDING = 64;
@@ -56,7 +58,17 @@ interface BellNotification {
   body: string;
   triggerDate: Date;
   bellType: BellType;
+  /** The period's own sound (Pro); absent means the Settings sound for bellType. */
+  sound?: BellSound;
+  /** Only a Pro extra warning rings here, so it gives way under the pending limit. */
+  extraOnly?: true;
 }
+
+const periodSound = (period: Period): BellSound | undefined =>
+  isBellSound(period.soundOverride) ? period.soundOverride : undefined;
+
+const warningBody = (minutes: number, label: string) =>
+  `${minutes} minute${minutes === 1 ? '' : 's'} left in ${label}`;
 
 export function computeBellTimes(
   periods: Period[],
@@ -75,37 +87,41 @@ export function computeBellTimes(
       continue;
     }
 
+    const sound = periodSound(period);
+    const push = (bell: Omit<BellNotification, 'label' | 'sound'>) =>
+      notifications.push({ label: period.label, ...bell, ...(sound ? { sound } : {}) });
+
     if (period.bellAtStart) {
       const { hours, minutes } = parseTime(period.startTime);
       const d = new Date(day);
       d.setHours(hours, minutes, 0, 0);
       if (d.getTime() > nowMs) {
-        notifications.push({
-          label: period.label,
-          body: `${period.label} starting`,
-          triggerDate: d,
-          bellType: 'start',
-        });
+        push({ body: `${period.label} starting`, triggerDate: d, bellType: 'start' });
       }
     }
 
-    if (period.bellBeforeEnd) {
+    const pushWarning = (minutesLeft: number, extraOnly = false) => {
       const startMins = toMinutes(period.startTime);
-      const endMins = toMinutes(period.endTime);
-      const warnMins = endMins - warningMinutes;
-      if (warnMins > startMins) {
-        const d = new Date(day);
-        d.setHours(Math.floor(warnMins / 60), warnMins % 60, 0, 0);
-        if (d.getTime() > nowMs) {
-          notifications.push({
-            label: period.label,
-            body: `${warningMinutes} minute${warningMinutes === 1 ? '' : 's'} left in ${period.label}`,
-            triggerDate: d,
-            bellType: 'warning',
-          });
-        }
+      const warnMins = toMinutes(period.endTime) - minutesLeft;
+      if (warnMins <= startMins) return;
+      const d = new Date(day);
+      d.setHours(Math.floor(warnMins / 60), warnMins % 60, 0, 0);
+      if (d.getTime() > nowMs) {
+        push({
+          body: warningBody(minutesLeft, period.label),
+          triggerDate: d,
+          bellType: 'warning',
+          ...(extraOnly ? { extraOnly: true as const } : {}),
+        });
       }
-    }
+    };
+
+    if (period.bellBeforeEnd) pushWarning(warningMinutes);
+
+    // The extra warning rings whether or not "warning before end" is on, but
+    // not twice on the same minute as the regular warning.
+    const extra = extraWarningMinutesOf(period);
+    if (extra !== undefined && !(period.bellBeforeEnd && extra === warningMinutes)) pushWarning(extra, true);
 
     // An end at or before the start is an AM/PM slip (see endsAfterStart):
     // keep the start bell rather than book the end one at night. The warning
@@ -115,12 +131,7 @@ export function computeBellTimes(
       const d = new Date(day);
       d.setHours(hours, minutes, 0, 0);
       if (d.getTime() > nowMs) {
-        notifications.push({
-          label: period.label,
-          body: `${period.label} ended`,
-          triggerDate: d,
-          bellType: 'end',
-        });
+        push({ body: `${period.label} ended`, triggerDate: d, bellType: 'end' });
       }
     }
   }
@@ -143,11 +154,18 @@ function mergeSimultaneousBells(sorted: BellNotification[]): BellNotification[] 
       const [first, second] = BELL_PRIORITY[bell.bellType] > BELL_PRIORITY[prev.bellType]
         ? [bell, prev]
         : [prev, bell];
+      // The kept bell type picks the sound first, so a merged end-and-start
+      // bell rings the starting period's own sound; failing that, the other
+      // period's own sound, since every bell of a period uses its sound.
+      const [kept, other] = BELL_PRIORITY[bell.bellType] < BELL_PRIORITY[prev.bellType] ? [bell, prev] : [prev, bell];
+      const sound = kept.sound ?? other.sound;
       merged[merged.length - 1] = {
         label: second.label,
         body: `${first.body} · ${second.body}`,
         triggerDate: prev.triggerDate,
-        bellType: BELL_PRIORITY[bell.bellType] < BELL_PRIORITY[prev.bellType] ? bell.bellType : prev.bellType,
+        bellType: kept.bellType,
+        ...(sound ? { sound } : {}),
+        ...(prev.extraOnly && bell.extraOnly ? { extraOnly: true as const } : {}),
       };
     } else {
       merged.push(bell);
@@ -156,24 +174,58 @@ function mergeSimultaneousBells(sorted: BellNotification[]): BellNotification[] 
   return merged;
 }
 
+/** The Pro data that decides which periods ring on a date. */
+export interface ProScheduleContext {
+  dayTypes: DayType[];
+  weekdayChoices: WeekdayChoices;
+  overrides: DateOverride[];
+  isPro: boolean;
+}
+
+export const FREE_CONTEXT: ProScheduleContext = {
+  dayTypes: [],
+  weekdayChoices: {},
+  overrides: [],
+  isPro: false,
+};
+
 export function computeUpcomingBells(
   days: DaySchedule[],
   warningMinutes: number,
   now: Date,
   mutedDate: string | null = null,
+  context: ProScheduleContext = FREE_CONTEXT,
 ): BellNotification[] {
   const bells: BellNotification[] = [];
   for (let offset = 0; offset < DAYS_AHEAD; offset++) {
     const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
     if (dateKey(day) === mutedDate) continue;
-    const schedule = days.find((d) => d.dayOfWeek === day.getDay());
-    if (!schedule) continue;
-    bells.push(...computeBellTimes(schedule.periods, warningMinutes, now, day));
+    const { periods } = resolveDay(day, { days, ...context });
+    bells.push(...computeBellTimes(periods, warningMinutes, now, day));
   }
-  return bells.slice(0, MAX_PENDING);
+  return withinPendingLimit(bells);
 }
 
-export interface BellScheduleInput {
+// Extra warnings give way to the other bells of the next two days that have
+// any, so booking in the evening, at the weekend or on a muted day still
+// protects the coming school day. Those bells keep their slots, as do bells
+// sooner than all of them, and everything else fills the rest in time order.
+// If the reserved bells alone pass the limit (a day of 21+ periods), the
+// soonest win. Free users have no extra warnings, so this is the soonest 64.
+const RESERVED_DAYS = 2;
+
+function withinPendingLimit(bells: BellNotification[]): BellNotification[] {
+  if (bells.length <= MAX_PENDING) return bells;
+  const regular = bells.filter((b) => !b.extraOnly);
+  const days = [...new Set(regular.map((b) => dateKey(b.triggerDate)))].slice(0, RESERVED_DAYS);
+  const firstRegular = regular[0]?.triggerDate.getTime() ?? Infinity;
+  const reserved = (b: BellNotification) =>
+    b.triggerDate.getTime() < firstRegular || (!b.extraOnly && days.includes(dateKey(b.triggerDate)));
+  let room = MAX_PENDING - bells.filter(reserved).length;
+  return bells.filter((b) => reserved(b) || room-- > 0).slice(0, MAX_PENDING);
+}
+
+export interface BellScheduleInput extends Partial<ProScheduleContext> {
   days: DaySchedule[];
   warningMinutes: number;
   notificationsEnabled?: boolean;
@@ -212,6 +264,10 @@ async function rescheduleBells({
   notificationsEnabled = true,
   bellSounds = DEFAULT_BELL_SOUNDS,
   mutedDate = null,
+  dayTypes = FREE_CONTEXT.dayTypes,
+  weekdayChoices = FREE_CONTEXT.weekdayChoices,
+  overrides = FREE_CONTEXT.overrides,
+  isPro = FREE_CONTEXT.isPro,
 }: BellScheduleInput): Promise<void> {
   await Notifications.cancelAllScheduledNotificationsAsync();
 
@@ -228,9 +284,18 @@ async function rescheduleBells({
       : await requestNotificationPermissions();
   if (!hasPermission) return;
 
-  await ensureBellChannels(bellSounds);
+  const bells = computeUpcomingBells(days, warningMinutes, new Date(), mutedDate, {
+    dayTypes,
+    weekdayChoices,
+    overrides,
+    isPro,
+  });
+  // A period's own sound (Pro) wins over the Settings sound, and without Pro a
+  // Settings choice of a Pro sound rings the default.
+  const sounds = effectiveBellSounds(bellSounds, isPro);
+  const soundOf = (bell: BellNotification): BellSound => bell.sound ?? sounds[bell.bellType];
 
-  const bells = computeUpcomingBells(days, warningMinutes, new Date(), mutedDate);
+  await ensureBellChannels([sounds.start, sounds.warning, sounds.end, ...bells.map(soundOf)]);
 
   // allSettled, not all: a rebuild must not finish while its bookings are still
   // in flight, or the next rebuild's cancel could land before them.
@@ -240,14 +305,14 @@ async function rescheduleBells({
         content: {
           title: '\uD83D\uDD14 School Bell',
           body: bell.body,
-          sound: bellSoundFile(bellSounds[bell.bellType]),
+          sound: bellSoundFile(soundOf(bell)),
           // A bell is useless if a Focus swallows it until after the period ends.
           interruptionLevel: 'timeSensitive',
         },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DATE,
           date: bell.triggerDate,
-          channelId: Platform.OS === 'android' ? bellChannelId(bellSounds[bell.bellType]) : undefined,
+          channelId: Platform.OS === 'android' ? bellChannelId(soundOf(bell)) : undefined,
         },
       }),
     ),

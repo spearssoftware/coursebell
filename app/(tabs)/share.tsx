@@ -13,15 +13,28 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import QRCode from 'react-native-qrcode-svg';
 import { useScheduleStore } from '../../src/store/schedule-store';
 import { useSettingsStore } from '../../src/store/settings-store';
-import { encodeSchedule, decodeSchedule } from '../../src/lib/qr-codec';
+import { decodeShare, encodeShare } from '../../src/lib/qr-codec';
+import {
+  IMPORT_FAILED,
+  MAX_QR_CHARS,
+  nothingForFreeMessage,
+  encodeLinkData,
+  importedDayCount,
+  importedMessage,
+  nothingForFreeUser,
+} from '../../src/lib/share-import';
+import { utf8Length } from '../../src/lib/base64';
+import { selectIsPro, useProStore } from '../../src/store/pro-store';
+import { isProNow, isProOffered } from '../../src/components/ProLock';
 import { EmptyState } from '../../src/components/EmptyState';
 import { colors, spacing, borderRadius, fontSize } from '../../src/theme';
 
 type Tab = 'share' | 'import';
 
 export default function ShareScreen() {
-  const { days, importSchedule } = useScheduleStore();
+  const { days, dayTypes, weekdayChoices, overrides, importShared } = useScheduleStore();
   const { warningMinutes, setWarningMinutes } = useSettingsStore();
+  const isPro = useProStore(selectIsPro);
   const [activeTab, setActiveTab] = useState<Tab>('share');
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
@@ -29,15 +42,17 @@ export default function ShareScreen() {
   // Chromebooks often have only a front camera, and some devices have none.
   const [camera, setCamera] = useState<'back' | 'front' | 'none'>('back');
 
-  const hasPeriods = days.some((d) => d.periods.length > 0);
-  const qrData = hasPeriods ? encodeSchedule(days, warningMinutes) : '';
+  const shareState = { days, dayTypes, weekdayChoices, overrides, warningMinutes };
+  const qrData = encodeShare(shareState, { isPro, includeOverrides: false });
+  const linkData = encodeShare(shareState, { isPro, includeOverrides: true });
+  const qrTooLarge = qrData !== null && qrData.startsWith('3|') && utf8Length(qrData) > MAX_QR_CHARS;
 
   const handleBarCodeScanned = ({ data }: { data: string }) => {
     if (scanLock.current) return;
     scanLock.current = true;
     setScanned(true);
 
-    const result = decodeSchedule(data);
+    const result = decodeShare(data);
     if (!result) {
       Alert.alert('Invalid QR Code', 'This QR code does not contain a valid CourseBell schedule.', [
         { text: 'OK', onPress: () => { scanLock.current = false; setScanned(false); } },
@@ -45,7 +60,7 @@ export default function ShareScreen() {
       return;
     }
 
-    const dayCount = result.days.filter((d) => d.periods.length > 0).length;
+    const dayCount = importedDayCount(result);
     Alert.alert(
       'Import Schedule',
       `Found schedule with ${dayCount} day(s) configured.\n\nThis will replace your current schedule.`,
@@ -54,11 +69,26 @@ export default function ShareScreen() {
         {
           text: 'Import',
           onPress: async () => {
-            await importSchedule(result.days);
+            const pro = isProNow();
+            if (nothingForFreeUser(result, pro)) {
+              Alert.alert('Nothing to Import', nothingForFreeMessage(isProOffered()), [
+                { text: 'OK', onPress: () => { scanLock.current = false; setScanned(false); } },
+              ]);
+              return;
+            }
+            try {
+              await importShared(result, { isPro: pro, source: 'qr' });
+            } catch (e) {
+              console.warn('Import failed', e);
+              Alert.alert('Import Failed', IMPORT_FAILED, [
+                { text: 'OK', onPress: () => { scanLock.current = false; setScanned(false); } },
+              ]);
+              return;
+            }
             setActiveTab('share');
             await setWarningMinutes(result.warningMinutes);
             setTimeout(() => {
-              Alert.alert('Imported!', 'Schedule has been imported successfully.');
+              Alert.alert('Imported!', importedMessage(result, pro, isProOffered()));
             }, 0);
           },
         },
@@ -67,10 +97,10 @@ export default function ShareScreen() {
   };
 
   const handleShareLink = async () => {
-    const encoded = encodeURIComponent(btoa(qrData));
+    if (!linkData) return;
     // A web link, because Android messaging apps don't make coursebell:// links
     // tappable. app/+native-intent.ts explains why the data follows a "#".
-    const url = `https://coursebell.app/import/#data=${encoded}`;
+    const url = `https://coursebell.app/import/#${encodeLinkData(linkData)}`;
     try {
       await Share.share({ message: url });
     } catch {
@@ -106,14 +136,21 @@ export default function ShareScreen() {
 
       {activeTab === 'share' ? (
         <ScrollView contentContainerStyle={styles.shareContent}>
-          {hasPeriods ? (
+          {linkData ? (
             <>
-              <View style={styles.qrCard}>
-                <SafeQRCode value={qrData} size={220} />
-              </View>
-              <Text style={styles.shareHint}>
-                Have another teacher scan this QR code to share your schedule
-              </Text>
+              {qrData && (
+                <>
+                  <View style={styles.qrCard}>
+                    {qrTooLarge ? <QRTooLarge size={220} /> : <SafeQRCode value={qrData} size={220} />}
+                  </View>
+                  <Text style={styles.shareHint}>
+                    Have another teacher scan this QR code to share your schedule
+                  </Text>
+                </>
+              )}
+              {qrData && isPro && overrides.length > 0 && (
+                <Text style={styles.shareHint}>Calendar dates are only included in Share Link.</Text>
+              )}
               <TouchableOpacity style={styles.shareButton} onPress={handleShareLink}>
                 <Text style={styles.shareButtonText}>Share Link</Text>
               </TouchableOpacity>
@@ -171,6 +208,16 @@ export default function ShareScreen() {
   );
 }
 
+function QRTooLarge({ size }: { size: number }) {
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ color: colors.textSecondary, textAlign: 'center', fontSize: fontSize.sm }}>
+        Schedule is too large to display as a QR code. Use Share Link instead.
+      </Text>
+    </View>
+  );
+}
+
 class SafeQRCode extends React.Component<
   { value: string; size: number },
   { error: boolean }
@@ -182,15 +229,7 @@ class SafeQRCode extends React.Component<
   }
 
   render() {
-    if (this.state.error) {
-      return (
-        <View style={{ width: this.props.size, height: this.props.size, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: colors.textSecondary, textAlign: 'center', fontSize: fontSize.sm }}>
-            Schedule is too large to display as a QR code. Use Share Link instead.
-          </Text>
-        </View>
-      );
-    }
+    if (this.state.error) return <QRTooLarge size={this.props.size} />;
     return <QRCode value={this.props.value} size={this.props.size} backgroundColor={colors.white} />;
   }
 }

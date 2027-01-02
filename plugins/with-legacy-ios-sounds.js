@@ -10,14 +10,20 @@ const path = require('path');
 const { IOSConfig, withXcodeProject } = require('expo/config-plugins');
 
 const SOUNDS_DIR = 'assets/sounds';
+// Only the sounds that were renamed. Sounds added later never had a
+// hyphenated name, so copying them would only grow the app.
+const RENAMED = [
+  'school_bell', 'dinner_bell', 'sonar_alarm', 'classic_alarm', 'melodic_alarm',
+  'double_beep', 'up_and_down', 'retro_sms', 'soft_triple', 'eight_bit',
+];
 
 module.exports = function withLegacyIosSounds(config) {
   return withXcodeProject(config, (config) => {
     const { projectRoot, projectName } = config.modRequest;
     const soundsDir = path.join(projectRoot, SOUNDS_DIR);
     const sourceRoot = IOSConfig.Paths.getSourceRoot(projectRoot);
-    for (const file of fs.readdirSync(soundsDir)) {
-      if (!file.endsWith('.wav') || !file.includes('_')) continue;
+    for (const name of RENAMED) {
+      const file = `${name}.wav`;
       const legacyName = file.replace(/_/g, '-');
       fs.copyFileSync(path.join(soundsDir, file), path.join(sourceRoot, legacyName));
       if (config.modResults.hasFile(`${projectName}/${legacyName}`)) continue;
