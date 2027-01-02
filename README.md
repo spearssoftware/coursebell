@@ -55,14 +55,15 @@ python3 -m venv /tmp/holidays-venv && /tmp/holidays-venv/bin/pip install -r scri
 
 ## Releasing
 
-Bump the version, create a tag, and push to trigger a TestFlight build, and a Google Play one once it is enabled:
+Bump the version and merge it to `main` through a pull request. The Release
+workflow then uploads the build to TestFlight, tags `app-v<version>`, starts the
+Google Play build once it is enabled, and creates the GitHub Release. See
+`CLAUDE.md` for the full steps.
 
 ```bash
 npm run release -- patch   # 0.6.0 → 0.6.1
 npm run release -- minor   # 0.6.0 → 0.7.0
 npm run release -- major   # 0.6.0 → 1.0.0
-
-git push && git push origin app-v<version>
 ```
 
 ## CI/CD
@@ -70,5 +71,5 @@ git push && git push origin app-v<version>
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
 | **CI** (`ci.yml`) | Push to `main`, PRs | Type check, Jest tests, signed Android release build |
-| **Release** (`release.yml`) | `app-v*` tag push, manual | Build iOS app and upload to TestFlight |
-| **Release Android** (`release-android.yml`) | `app-v*` tag push (once enabled), manual | Build Android app and upload to Google Play internal testing |
+| **Release** (`release.yml`) | Version bump merged to `main`, `app-v*` tag push, manual | Test, build iOS app, upload to TestFlight, tag and release |
+| **Release Android** (`release-android.yml`) | Started by Release or an `app-v*` tag push (once enabled), manual | Build Android app and upload to Google Play internal testing |

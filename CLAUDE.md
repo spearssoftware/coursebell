@@ -82,54 +82,68 @@ python3 -m venv /tmp/holidays-venv && /tmp/holidays-venv/bin/pip install -r scri
 
 ## Releases
 
-`main` is protected, so the version bump has to land through a pull request. The
-release script creates the commit and tag locally; move the commit to a branch,
-merge it, then tag the merge commit:
+Merging a version bump to `main` ships it. `main` is protected, so the bump lands
+through a pull request; when it merges, `.github/workflows/release.yml` runs all
+of `ci.yml` (so a failing Android build also stops the iOS release), builds on a macOS runner (`expo prebuild` + `xcodebuild`
+with automatic signing via the App Store Connect API key), uploads to TestFlight
+with `altool`, then tags the merge commit `app-vX.Y.Z` and creates the GitHub
+Release with generated notes. Iterate locally with `npm run ios`; the TestFlight
+build comes from the cloud.
 
 ```bash
-npm run release -- patch   # or major / minor — commits and tags locally
+npm run release -- patch   # or major / minor — bumps package.json and app.json and commits
 ```
 
 ```bash
-git branch release/vX.Y.Z && git tag -d app-vX.Y.Z && git branch -f main origin/main
-```
-
-```bash
-git checkout release/vX.Y.Z && git push -u origin release/vX.Y.Z
+git switch -c release/vX.Y.Z && git branch -f main origin/main && git push -u origin release/vX.Y.Z
 ```
 
 ```bash
 gh pr create --title "release: vX.Y.Z" --body "Version bump." && gh pr merge --squash --delete-branch
 ```
 
-```bash
-git tag app-vX.Y.Z && git push origin app-vX.Y.Z
-```
+Do not push the tag yourself after merging; the workflow creates it after the
+upload. The version in `app.json`, its `buildNumber`, and `package.json` must
+match or the run fails. A push to `main` that changes `app.json` or the workflow
+runs the release, which skips when `app-vX.Y.Z` already exists.
+
+If a run fails before the upload, or shows as cancelled, dispatch it on `main`
+(for a run started by a tag you pushed, re-run its failed jobs instead). It builds whatever `main` points to now and skips if the version is already
+tagged:
 
 ```bash
-gh release create app-vX.Y.Z --title "CourseBell vX.Y.Z" --generate-notes
+gh workflow run release.yml --ref main
 ```
+
+If the build reached TestFlight but the run failed afterwards, do not dispatch;
+App Store Connect rejects the same build number twice. Re-run the failed jobs
+when only the publish job failed; otherwise tag the merge commit by hand:
+
+```bash
+gh release create app-vX.Y.Z --target <merge commit> --title "CourseBell vX.Y.Z" --generate-notes
+```
+
+Pushing an `app-vX.Y.Z` tag yourself still ships that commit and creates the
+GitHub Release, and skips if the version already has a release.
 
 Before submitting the build for review, update What's New in
 `docs/app-store-listing.md` and re-check its claims against the release.
 
 The script bumps versions in `package.json` and `app.json`, including Android's
-`versionCode` (1.2.3 becomes 10203). Pushing the tag
-triggers `.github/workflows/release.yml`, which builds on a macOS runner
-(`expo prebuild` + `xcodebuild` with automatic signing via the App Store Connect
-API key) and uploads to TestFlight with `altool`. `gh release create` adds a
-GitHub Release with notes generated from commits since the last tag.
+`versionCode` (1.2.3 becomes 10203).
 
 To exercise the pipeline without shipping a build, dispatch the workflow with
 `validate_only` — it runs the same steps but asks App Store Connect to validate
-the binary instead of accepting it:
+the binary instead of accepting it, and creates no tag:
 
 ```bash
 gh workflow run release.yml --ref main -f validate_only=true
 ```
 
-The same tag runs `.github/workflows/release-android.yml` once the repository
-variable `ANDROID_RELEASE_ENABLED` is `true`. It builds a signed bundle
+Once the repository variable `ANDROID_RELEASE_ENABLED` is `true`, the same
+version also goes to Google Play through `.github/workflows/release-android.yml`.
+A tag you push starts it directly; a tag the release workflow creates can't start
+another workflow, so its publish job does. It builds a signed bundle
 (`expo prebuild` + Gradle), keeps it as a workflow artifact, and uploads it with
 fastlane to Google Play's internal testing track as a draft, which is rolled out
 from the Play Console. It takes `validate_only` too. Like App Store Connect,
