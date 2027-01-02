@@ -38,7 +38,7 @@ sh('pm set-app-link app.coursebell always')
 import base64
 def img(name):
     shot(name); f = f'shots/{n:02}-{name}.png'
-    subprocess.run(['convert', f, '-resize', '300x', '-quality', '60', '/tmp/o.jpg'])
+    from PIL import Image; i = Image.open(f).convert('RGB'); i.resize((300, i.height * 300 // i.width)).save('/tmp/o.jpg', quality=60)
     print('IMG', name, base64.b64encode(open('/tmp/o.jpg', 'rb').read()).decode(), flush=True)
 view(WEB); find('Import Schedule'); tap('Import'); tap('OK'); time.sleep(3); img('onboarding')
 for _ in range(8):
